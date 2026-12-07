@@ -30,7 +30,7 @@ const M = (v: number) => (v ? `₱${+(v / 1e6).toFixed(1)}M` : '₱0')
     <div class="x-trend-bars" role="img" :aria-label="`Weekly paid sales: ${b.map(x => `${x.label} ${M(x.value)}`).join(', ')}`">
       <div v-for="(x, i) in b" :key="x.label" class="x-trend-col">
         <span class="x-trend-v">{{ x.value ? M(x.value) : '' }}</span>
-        <i :class="{ now: i === b.length - 1 }" :style="{ height: Math.max(3, (x.value / max) * 100) + '%', animationDelay: i * 40 + 'ms' }" />
+        <i :class="{ now: i === b.length - 1 }" :style="{ height: Math.max(4, (x.value / max) * 135) + 'px', animationDelay: i * 40 + 'ms' }" />
         <small>{{ x.label }}</small>
       </div>
     </div>

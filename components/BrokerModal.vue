@@ -1,7 +1,15 @@
 <script setup lang="ts">
 const ui = useUiStore()
-watch(() => ui.brokerOpen, v => { if (import.meta.client) document.body.style.overflow = v ? 'hidden' : '' })
-onMounted(() => document.addEventListener('keydown', e => { if (e.key === 'Escape') ui.brokerOpen = false }))
+const closeOnEscape = (event: KeyboardEvent) => {
+  if (event.key === 'Escape') ui.brokerOpen = false
+}
+
+watch(() => ui.brokerOpen, v => { if (import.meta.client) document.body.style.overflow = v ? 'hidden' : '' }, { immediate: true })
+onMounted(() => document.addEventListener('keydown', closeOnEscape))
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', closeOnEscape)
+  document.body.style.overflow = ''
+})
 </script>
 
 <template>

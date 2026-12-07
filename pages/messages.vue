@@ -8,9 +8,11 @@ watch(() => auth.user, u => { if (u && u.role !== 'client') router.replace(`/${u
 </script>
 
 <template>
-  <div v-if="auth.user?.role === 'client'" class="wrap" style="padding-top:24px;padding-bottom:40px">
-    <p class="eyebrow">Messages</p>
-    <h1 style="font-size:clamp(26px,4vw,38px);margin:8px 0 18px">Talk to agents and support.</h1>
-    <MessagesPanel />
+  <div class="wrap" style="padding-top:24px;padding-bottom:40px">
+    <template v-if="auth.user?.role === 'client'">
+      <p class="eyebrow">Messages</p>
+      <h1 style="font-size:clamp(26px,4vw,38px);margin:8px 0 18px">Talk to agents and support.</h1>
+      <MessagesPanel />
+    </template>
   </div>
 </template>

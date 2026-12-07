@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /balay-hub/account
+Disallow: /balay-hub/admin
+Disallow: /balay-hub/agent
+Disallow: /balay-hub/login
+Disallow: /balay-hub/messages
+Disallow: /balay-hub/signup

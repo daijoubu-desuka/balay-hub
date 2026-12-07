@@ -14,6 +14,8 @@ const face = useFace()
 const unreadMsgs = computed(() => msgs.unread(auth.user))
 const msgLink = computed(() => (auth.user?.role === 'client' ? '/messages' : `/${auth.user?.role}?tab=messages`))
 const isWorkspaceRole = computed(() => auth.user?.role === 'agent' || auth.user?.role === 'admin')
+const brandTo = computed(() => auth.user?.role === 'agent' ? '/agent' : auth.user?.role === 'admin' ? '/admin' : '/')
+const brandLabel = computed(() => isWorkspaceRole.value ? 'BahayHub workspace' : 'BahayHub home')
 
 const links = [
   { to: '/', label: 'Home' },
@@ -29,6 +31,7 @@ const workspaceLinks = computed(() => [
     ? { to: '/agent', label: 'Agent Workspace' }
     : { to: '/admin', label: 'Admin Workspace' }
 ])
+const currentWorkspaceTabs = computed(() => route.path === brandTo.value ? ui.workspaceTabs : [])
 
 function onScroll() { scrolled.value = window.scrollY > 8 }
 function onDoc(e: MouseEvent) {
@@ -69,64 +72,68 @@ function logout() {
   <header class="header" :class="{ scrolled }">
     <div class="wrap header-in">
       <div class="brand">
-        <NuxtLink to="/" aria-label="BahayHub home"><Logo :size="30" /></NuxtLink>
+        <NuxtLink :to="brandTo" :aria-label="brandLabel"><Logo :size="30" /></NuxtLink>
         <div class="loc-pill"><Icon name="pin" /><span>Butuan City, Agusan del Norte</span></div>
       </div>
 
-      <nav class="nav" aria-label="Main">
-        <template v-if="!isWorkspaceRole">
-          <NuxtLink v-for="l in links" :key="l.to" :to="l.to">{{ l.label }}</NuxtLink>
-        </template>
-      </nav>
+      <ClientOnly>
+        <nav class="nav" aria-label="Main">
+          <template v-if="!isWorkspaceRole">
+            <NuxtLink v-for="l in links" :key="l.to" :to="l.to">{{ l.label }}</NuxtLink>
+          </template>
+        </nav>
+      </ClientOnly>
 
       <div class="head-actions" ref="root">
-        <template v-if="!isWorkspaceRole">
-          <NuxtLink class="icon-btn" :to="auth.isLoggedIn ? '/account#saved' : '/login'" aria-label="Saved properties">
-            <Icon name="heart" /><span v-if="props.saved.length" class="badge-dot">{{ props.saved.length }}</span>
-          </NuxtLink>
-          <NuxtLink v-if="!auth.isLoggedIn" class="icon-btn" to="/login" aria-label="Inquiries"><Icon name="bell" /></NuxtLink>
-        </template>
-        <NotificationBell v-if="auth.user" />
+        <ClientOnly>
+          <template v-if="!isWorkspaceRole">
+            <NuxtLink class="icon-btn" :to="auth.isLoggedIn ? '/account#saved' : '/login'" aria-label="Saved properties">
+              <Icon name="heart" /><span v-if="props.saved.length" class="badge-dot">{{ props.saved.length }}</span>
+            </NuxtLink>
+            <NuxtLink v-if="!auth.isLoggedIn" class="icon-btn" to="/login" aria-label="Inquiries"><Icon name="bell" /></NuxtLink>
+          </template>
+          <NotificationBell v-if="auth.user" />
 
-        <div class="acct">
-          <button class="acct-btn" :aria-expanded="menuOpen" aria-haspopup="menu" @click.stop="menuOpen = !menuOpen">
-            <span class="avatar" aria-hidden="true">
-              <img v-if="auth.user && face(auth.user.id)" :src="face(auth.user.id)" alt="" class="x-ava-img" /><template v-else-if="auth.user">{{ auth.initials }}</template><Icon v-else name="user" />
-            </span>
-            <span class="acct-txt">
-              <template v-if="auth.user"><b>{{ auth.user.name }}</b><small>{{ auth.user.role }} account</small></template>
-              <template v-else><b>Login or Sign up</b><small>Welcome to BahayHub</small></template>
-            </span>
-            <Icon class="chev" name="chevron" />
-          </button>
-          <Transition name="pop">
-            <div v-if="menuOpen" class="menu" role="menu">
-              <template v-if="auth.user">
-                <div class="menu-head"><b>{{ auth.user.name }}</b>{{ auth.user.email }}</div>
-                <hr />
-                <NuxtLink v-if="!isWorkspaceRole" to="/account" role="menuitem"><Icon name="user" /> My account</NuxtLink>
-                <NuxtLink v-if="!isWorkspaceRole" to="/account#saved" role="menuitem"><Icon name="heart" /> Saved homes</NuxtLink>
-                <NuxtLink :to="msgLink" role="menuitem"><Icon name="mail" /> Messages<span v-if="unreadMsgs" class="ws-tab-badge" style="margin-left:auto">{{ unreadMsgs }}</span></NuxtLink>
-                <hr />
-                <button role="menuitem" @click="logout"><Icon name="logout" /> Log out</button>
-              </template>
-              <template v-else>
-                <NuxtLink to="/login" role="menuitem"><Icon name="user" /> Log in</NuxtLink>
-                <NuxtLink to="/signup" role="menuitem"><Icon name="check" /> Sign up</NuxtLink>
-                <hr />
-                <div class="menu-head">Log in as a client, agent, or admin.</div>
-              </template>
-            </div>
-          </Transition>
-        </div>
-        <button class="icon-btn burger" aria-label="Open menu" @click="ui.mobileNav = true"><Icon name="menu" /></button>
+          <div class="acct">
+            <button class="acct-btn" :aria-expanded="menuOpen" aria-haspopup="menu" @click.stop="menuOpen = !menuOpen">
+              <span class="avatar" aria-hidden="true">
+                <img v-if="auth.user && face(auth.user.id)" :src="face(auth.user.id)" alt="" class="x-ava-img" /><template v-else-if="auth.user">{{ auth.initials }}</template><Icon v-else name="user" />
+              </span>
+              <span class="acct-txt">
+                <template v-if="auth.user"><b>{{ auth.user.name }}</b><small>{{ auth.user.role }} account</small></template>
+                <template v-else><b>Login or Sign up</b><small>Welcome to BahayHub</small></template>
+              </span>
+              <Icon class="chev" name="chevron" />
+            </button>
+            <Transition name="pop">
+              <div v-if="menuOpen" class="menu" role="menu">
+                <template v-if="auth.user">
+                  <div class="menu-head"><b>{{ auth.user.name }}</b>{{ auth.user.email }}</div>
+                  <hr />
+                  <NuxtLink v-if="!isWorkspaceRole" to="/account" role="menuitem"><Icon name="user" /> My account</NuxtLink>
+                  <NuxtLink v-if="!isWorkspaceRole" to="/account#saved" role="menuitem"><Icon name="heart" /> Saved homes</NuxtLink>
+                  <NuxtLink :to="msgLink" role="menuitem"><Icon name="mail" /> Messages<span v-if="unreadMsgs" class="ws-tab-badge" style="margin-left:auto">{{ unreadMsgs }}</span></NuxtLink>
+                  <hr />
+                  <button role="menuitem" @click="logout"><Icon name="logout" /> Log out</button>
+                </template>
+                <template v-else>
+                  <NuxtLink to="/login" role="menuitem"><Icon name="user" /> Log in</NuxtLink>
+                  <NuxtLink to="/signup" role="menuitem"><Icon name="check" /> Sign up</NuxtLink>
+                  <hr />
+                  <div class="menu-head">Log in as a client, agent, or admin.</div>
+                </template>
+              </div>
+            </Transition>
+          </div>
+        </ClientOnly>
+        <button class="icon-btn burger" aria-label="Open navigation menu" :aria-expanded="ui.mobileNav" aria-controls="site-navigation-drawer" @click="ui.mobileNav = true"><Icon name="menu" /></button>
       </div>
     </div>
 
     <Teleport to="body">
       <Transition name="fade"><div v-if="ui.mobileNav" class="drawer-mask" @click="ui.mobileNav = false" /></Transition>
       <Transition name="slide">
-        <aside v-if="ui.mobileNav" class="drawer" aria-label="Menu" @click="onDrawerClick">
+        <aside v-if="ui.mobileNav" id="site-navigation-drawer" class="drawer" aria-label="Menu" @click="onDrawerClick">
           <div class="d-top">
             <Logo :size="26" />
             <button class="icon-btn" aria-label="Close menu" @click="ui.mobileNav = false"><Icon name="close" /></button>
@@ -134,12 +141,29 @@ function logout() {
           <template v-if="!isWorkspaceRole">
             <NuxtLink v-for="l in links" :key="l.to" :to="l.to">{{ l.label }}</NuxtLink>
           </template>
+          <template v-else>
+            <template v-if="currentWorkspaceTabs.length">
+              <p class="drawer-section-title">{{ auth.user?.role }} workspace</p>
+              <NuxtLink
+                v-for="tab in currentWorkspaceTabs"
+                :key="tab.id"
+                class="workspace-nav-link"
+                :class="{ 'workspace-nav-active': tab.id === ui.workspaceActiveTab }"
+                :to="{ path: brandTo, query: { tab: tab.id } }"
+                :aria-current="tab.id === ui.workspaceActiveTab ? 'page' : undefined"
+              >
+                <span>{{ tab.label }}</span>
+                <span v-if="tab.badge" class="workspace-nav-badge">{{ tab.badge }}</span>
+              </NuxtLink>
+            </template>
+            <NuxtLink v-else v-for="l in workspaceLinks" :key="l.to" :to="l.to">{{ l.label }}</NuxtLink>
+          </template>
           <hr style="border:0;border-top:1px solid var(--line);width:100%;margin:8px 0" />
           <template v-if="auth.user">
             <div class="menu-head" style="padding:4px 14px;color:var(--muted);font-size:12px"><b style="color:var(--ink);display:block;font-size:14px">{{ auth.user.name }}</b>{{ auth.user.role }} account</div>
             <NuxtLink v-if="!isWorkspaceRole" to="/account"><Icon name="user" /> My account</NuxtLink>
             <NuxtLink v-if="!isWorkspaceRole" to="/account#saved"><Icon name="heart" /> Saved homes ({{ props.saved.length }})</NuxtLink>
-            <NuxtLink :to="msgLink"><Icon name="mail" /> Messages<template v-if="unreadMsgs"> ({{ unreadMsgs }} unread)</template></NuxtLink>
+            <NuxtLink v-if="!isWorkspaceRole" :to="msgLink"><Icon name="mail" /> Messages<template v-if="unreadMsgs"> ({{ unreadMsgs }} unread)</template></NuxtLink>
             <button class="d-btn" @click="logout"><Icon name="logout" /> Log out</button>
           </template>
           <template v-else>

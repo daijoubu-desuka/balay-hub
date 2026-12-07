@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { unsplashSrcset } from '~/utils/unsplash'
+
 useHead({
   title: 'BahayHub | Butuan City Real Estate',
   meta: [{ name: 'description', content: 'BahayHub is Butuan City’s home for real estate: homes for sale and rent, new developments, commercial spaces and PRC-verified agents.' }]
@@ -13,6 +15,8 @@ const agents = useAgents()
 const reviews = useReviewStore()
 const face = useFace()
 const U = (id: string, w = 1000) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&q=80`
+const heroImage = U('photo-1600596542815-ffad4c1539a9', 1920)
+const heroSrcset = unsplashSrcset(heroImage, [640, 960, 1280, 1920])
 const hide = (e: Event) => ((e.target as HTMLImageElement).style.visibility = 'hidden')
 
 const q = ref('')
@@ -56,20 +60,21 @@ const agentSteps = [
   <div class="ph-page">
     <!-- HERO -->
     <section class="ph-hero intro-hero">
-      <img :src="U('photo-1477959858617-67f85cf4f1df', 1920)" alt="" fetchpriority="high" @error="hide" />
+      <img :src="heroImage" :srcset="heroSrcset" sizes="100vw" alt="" fetchpriority="high" @error="hide" />
       <div class="wrap ph-hero-in">
         <p class="ph-eyebrow">Butuan City · Agusan del Norte</p>
         <h1>Butuan’s home for real estate.</h1>
-        <p>Find a house, condo, rental or commercial space — and the PRC-verified local agent to help you close it.</p>
+        <p>Browse homes, rentals, and commercial spaces. Meet a local PRC-verified agent.</p>
         <form class="intro-search" role="search" @submit.prevent="search">
           <Icon name="search" />
           <label class="sr-only" for="intro-q">Search properties</label>
           <input id="intro-q" v-model="q" placeholder="Try “Libertad”, “condo” or “3 bedroom”" />
-          <button class="btn btn-orange">Search</button>
         </form>
         <div class="intro-quick">
           <span>Popular:</span>
-          <NuxtLink v-for="c in quick" :key="c.label" :to="{ path: '/browse', query: { q: c.q } }">{{ c.label }}</NuxtLink>
+          <div class="intro-quick-links">
+            <NuxtLink v-for="c in quick" :key="c.label" :to="{ path: '/browse', query: { q: c.q } }">{{ c.label }}</NuxtLink>
+          </div>
         </div>
       </div>
     </section>
@@ -92,9 +97,9 @@ const agentSteps = [
           </div>
         </div>
         <div class="intro-collage" aria-hidden="true">
-          <img :src="U('photo-1600585154340-be6161a56a0c', 800)" alt="" loading="lazy" @error="hide" />
-          <img :src="U('photo-1460317442991-0ec209397118', 600)" alt="" loading="lazy" @error="hide" />
-          <img :src="U('photo-1497366216548-37526070297c', 600)" alt="" loading="lazy" @error="hide" />
+          <img :src="U('photo-1600585154340-be6161a56a0c', 800)" :srcset="unsplashSrcset(U('photo-1600585154340-be6161a56a0c', 800), [320, 480, 640, 800])" sizes="(max-width: 680px) 50vw, 25vw" alt="" loading="lazy" @error="hide" />
+          <img :src="U('photo-1460317442991-0ec209397118', 600)" :srcset="unsplashSrcset(U('photo-1460317442991-0ec209397118', 600), [320, 480, 600])" sizes="(max-width: 680px) 50vw, 25vw" alt="" loading="lazy" @error="hide" />
+          <img :src="U('photo-1497366216548-37526070297c', 600)" :srcset="unsplashSrcset(U('photo-1497366216548-37526070297c', 600), [320, 480, 600])" sizes="(max-width: 680px) 50vw, 25vw" alt="" loading="lazy" @error="hide" />
         </div>
       </div>
     </section>
@@ -106,7 +111,7 @@ const agentSteps = [
         <div class="ph-tiles">
           <NuxtLink v-for="(e, i) in explore" :key="e.title" v-reveal="i" :to="e.to" class="ph-tile home-tile">
             <div class="ph-media">
-              <img :src="e.img" :alt="e.title" loading="lazy" @error="hide" />
+              <img :src="e.img" :srcset="unsplashSrcset(e.img, [320, 480, 720, 1000])" sizes="(max-width: 980px) 50vw, 25vw" :alt="e.title" loading="lazy" @error="hide" />
               <div class="ph-on-photo"><b>{{ e.title }}</b><small>{{ e.text }}</small></div>
             </div>
           </NuxtLink>
@@ -131,7 +136,7 @@ const agentSteps = [
 
     <!-- NUMBERS on a building photo -->
     <section class="ph-cta intro-band">
-      <img :src="U('photo-1515263487990-61b07816b324', 1800)" alt="" loading="lazy" @error="hide" />
+      <img :src="U('photo-1515263487990-61b07816b324', 1800)" :srcset="unsplashSrcset(U('photo-1515263487990-61b07816b324', 1800), [640, 960, 1280, 1800])" sizes="100vw" alt="" loading="lazy" @error="hide" />
       <div class="wrap intro-numbers">
         <ClientOnly>
           <div v-for="n in numbers" :key="n.l"><b>{{ n.v }}</b><span>{{ n.l }}</span></div>
@@ -176,7 +181,10 @@ const agentSteps = [
             <ol class="ph-steps intro-steps">
               <li v-for="(s, i) in buyerSteps" :key="s.t" class="ph-step"><em>Step 0{{ i + 1 }}</em><h4>{{ s.t }}</h4><p>{{ s.d }}</p></li>
             </ol>
-            <NuxtLink :to="auth.user ? '/browse' : '/signup'" class="btn btn-navy">{{ auth.user ? 'Start browsing' : 'Create a free account' }} →</NuxtLink>
+            <ClientOnly>
+              <NuxtLink :to="auth.user ? '/browse' : '/signup'" class="btn btn-navy">{{ auth.user ? 'Start browsing' : 'Create a free account' }} →</NuxtLink>
+              <template #fallback><NuxtLink to="/signup" class="btn btn-navy">Create a free account →</NuxtLink></template>
+            </ClientOnly>
           </div>
           <div class="ws-card">
             <p class="ws-card-eyebrow">For licensed agents</p>
@@ -191,7 +199,7 @@ const agentSteps = [
 
     <!-- CLOSING -->
     <section class="ph-cta">
-      <img :src="U('photo-1600607687939-ce8a6c25118c', 1800)" alt="" loading="lazy" @error="hide" />
+      <img :src="U('photo-1600607687939-ce8a6c25118c', 1800)" :srcset="unsplashSrcset(U('photo-1600607687939-ce8a6c25118c', 1800), [640, 960, 1280, 1800])" sizes="100vw" alt="" loading="lazy" @error="hide" />
       <div class="wrap ph-cta-in">
         <div>
           <h2>Your next home in Butuan starts here.</h2>

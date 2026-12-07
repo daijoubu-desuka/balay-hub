@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Property } from '~/stores/properties'
+import { unsplashSrcset } from '~/utils/unsplash'
 
 const p = defineProps<{ item: Property }>()
 const store = usePropertyStore()
@@ -10,6 +11,7 @@ const route = useRoute()
 
 const failed = ref(false)
 const imgEl = ref<HTMLImageElement | null>(null)
+const imageSrcset = computed(() => unsplashSrcset(p.item.images[0], [480, 720, 1000]))
 onMounted(() => {
   // the image may have failed before hydration attached the error handler
   if (imgEl.value && imgEl.value.complete && imgEl.value.naturalWidth === 0) failed.value = true
@@ -45,7 +47,7 @@ function toggle() {
   <article class="card">
     <div class="card-media">
       <NuxtLink :to="`/property/${item.id}`" :aria-label="`View ${item.title}`" style="display:block;width:100%;height:100%">
-        <img v-if="!failed" ref="imgEl" :src="item.images[0]" width="1000" height="563" decoding="async" :alt="`${item.title} in ${item.location}, Butuan City`" loading="lazy" @error="failed = true" />
+        <img v-if="!failed" ref="imgEl" :src="item.images[0]" :srcset="imageSrcset" sizes="(max-width: 680px) 100vw, (max-width: 980px) 50vw, 33vw" width="1000" height="563" decoding="async" :alt="`${item.title} in ${item.location}, Butuan City`" loading="lazy" @error="failed = true" />
         <div v-else class="img-fallback"><Icon name="home" /></div>
       </NuxtLink>
       <div class="badges">

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { unsplashSrcset } from '~/utils/unsplash'
+
 const route = useRoute()
 const store = usePropertyStore()
 await useAsyncData('properties', async () => { await store.load(); return true })
@@ -12,6 +14,8 @@ const agents = useAgents()
 const messageAgent = useMessageAgent()
 
 const a = computed(() => agents.value.find(x => x.slug === route.params.slug))
+const coverImage = 'https://images.unsplash.com/photo-1515263487990-61b07816b324?auto=format&fit=crop&w=1920&q=80'
+const coverSrcset = unsplashSrcset(coverImage, [320, 480, 640, 960])
 useHead({ title: computed(() => (a.value ? `${a.value.name} · Agent | BahayHub Butuan` : 'Agent not found | BahayHub')) })
 const st = computed(() => (a.value ? reviews.stats(a.value.name) : null))
 const list = computed(() => (a.value ? reviews.forAgent(a.value.name) : []))
@@ -51,11 +55,11 @@ const hide = (e: Event) => ((e.target as HTMLImageElement).style.visibility = 'h
       <Icon name="user" /><h2>We couldn’t find that agent</h2>
       <NuxtLink to="/agents" class="btn btn-navy">Back to all agents</NuxtLink>
     </div>
-    <div v-else-if="!a" class="wrap" style="padding:40px 0"><div class="skeleton" style="height:320px;border-radius:24px" /></div>
+    <div v-else-if="!a" class="wrap" style="padding-block:40px"><div class="skeleton" style="height:320px;border-radius:24px" /></div>
 
     <template v-else>
       <section class="x-prof-cover">
-        <img src="https://images.unsplash.com/photo-1515263487990-61b07816b324?auto=format&fit=crop&w=1920&q=80" alt="" @error="hide" />
+        <img :src="coverImage" :srcset="coverSrcset" sizes="100vw" alt="" @error="hide" />
       </section>
 
       <div class="wrap">

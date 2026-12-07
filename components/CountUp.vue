@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// KPI number that counts up over 600 ms on first view and when the value changes
+// Animate KPI changes after mount; show the initial value immediately.
 const p = defineProps<{ value: number; fmt?: (n: number) => string }>()
 const shown = ref(p.value)
 let raf = 0
+let mounted = false
 
 function run(from: number, to: number) {
   cancelAnimationFrame(raf)
@@ -15,8 +16,14 @@ function run(from: number, to: number) {
   }
   raf = requestAnimationFrame(step)
 }
-onMounted(() => run(0, p.value))
-watch(() => p.value, (to, from) => run(from, to))
+onMounted(() => {
+  mounted = true
+  shown.value = p.value
+})
+watch(() => p.value, (to, from) => {
+  if (!mounted) { shown.value = to; return }
+  run(from, to)
+})
 onBeforeUnmount(() => cancelAnimationFrame(raf))
 </script>
 

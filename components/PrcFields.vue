@@ -61,6 +61,6 @@ defineExpose({ errors })
       <label class="check" style="font-weight:500"><input v-model="form.consent" type="checkbox" /><i class="box"><Icon name="check" /></i><span>I confirm this is my own license and agree to its review.</span></label>
       <p v-if="e('consent')" class="err" role="alert">{{ e('consent') }}</p></div>
     </template>
-    <p v-if="part !== 'info'" class="x-muted x-span" style="font-size:12px">Demo only: no real documents are uploaded or stored. Only the file name is kept in this browser.</p>
+    <p v-if="part !== 'info'" class="x-muted x-span" style="font-size:12px">Demo only: files are saved in this browser so the admin can review them. They are not uploaded to a server.</p>
   </div>
 </template>

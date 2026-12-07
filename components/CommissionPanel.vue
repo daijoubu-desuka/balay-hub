@@ -40,7 +40,7 @@ const both = computed(() => totals(mine.value))
       <p class="ws-card-eyebrow">Commission summary</p>
       <h3 class="ws-card-title" style="font-size:20px">What each agent has earned</h3>
       <p class="ws-card-sub">Commission is 10% on sales and 10% on rent, counting paid payments only. Pending payments are not counted yet.</p>
-      <div class="seg" role="group" aria-label="Filter by type" style="margin-bottom:14px">
+      <div class="seg x-filter-seg x-filter-seg-3" role="group" aria-label="Filter by type" style="margin-bottom:14px">
         <button v-for="f in ['All', 'Sale', 'Rent']" :key="f" type="button" :aria-pressed="filter === f" @click="filter = f as any">{{ f }}</button>
       </div>
       <TransitionGroup name="row" tag="div" class="x-rows">

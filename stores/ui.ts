@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 
 export interface Toast { id: number; message: string; type: 'info' | 'success' | 'error'; link?: string; noticeId?: string }
+export interface WorkspaceTabLink { id: string; label: string; badge?: number | string }
 
 const timers = new Map<number, ReturnType<typeof setTimeout>>()
 
@@ -8,6 +9,8 @@ export const useUiStore = defineStore('ui', {
   state: () => ({
     toasts: [] as Toast[],
     mobileNav: false,
+    workspaceTabs: [] as WorkspaceTabLink[],
+    workspaceActiveTab: '',
     filterDrawer: false,
     brokerOpen: false,
     splashDone: false

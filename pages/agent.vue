@@ -43,7 +43,11 @@ watch(() => route.query.tab, t => {
   if (!route.query.focus) window.scrollTo({ top: 0, behavior: 'smooth' }) // a focused row scrolls itself into view
 })
 // clicking a tab writes it to the URL, so a notification that links to any tab is always a real navigation
-watch(activeTab, t => { if (route.query.tab !== t) router.replace({ query: { tab: t } }) })
+watch(activeTab, t => {
+  ui.workspaceActiveTab = t
+  if (route.query.tab !== t) router.replace({ query: { tab: t } })
+}, { immediate: true })
+watch(tabs, value => { ui.workspaceTabs = value }, { immediate: true })
 
 const HERO: Record<string, [string, string]> = {
   deals: ['Track your sales and rentals', 'Record every deal and follow its commission from Pending to Paid.'],
@@ -152,8 +156,7 @@ function updateRequestStatus(req: AssignedRequest, newStatus: AssignedRequest['s
 // 2. Appointments
 interface AppointmentItem {
   id: string
-  day: number
-  month: string
+  date: string
   time: string
   client: string
   phone: string
@@ -163,11 +166,36 @@ interface AppointmentItem {
   type: string
 }
 
+function dateInputValue(date: Date) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function dateAfter(days: number) {
+  const date = new Date()
+  date.setHours(12, 0, 0, 0)
+  date.setDate(date.getDate() + days)
+  return dateInputValue(date)
+}
+
+const todayDate = dateInputValue(new Date())
+const appointmentMonths = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
+const appointmentDateParts = (value: string) => {
+  const [year, month, day] = value.split('-').map(Number)
+  const date = new Date(year, month - 1, day)
+  return { day: date.getDate(), month: appointmentMonths[date.getMonth()] ?? '' }
+}
+const appointmentDateLabel = (value: string) => {
+  const [year, month, day] = value.split('-').map(Number)
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(new Date(year, month - 1, day))
+}
+
 const appointments = ref<AppointmentItem[]>([
   {
     id: 'APT-1',
-    day: 19,
-    month: 'OCT',
+    date: dateAfter(3),
     time: '10:00 AM',
     client: 'Maria Santos',
     phone: '+63 917 555 0192',
@@ -178,8 +206,7 @@ const appointments = ref<AppointmentItem[]>([
   },
   {
     id: 'APT-2',
-    day: 21,
-    month: 'OCT',
+    date: dateAfter(5),
     time: '02:30 PM',
     client: 'Carlos Mendoza',
     phone: '+63 928 441 8890',
@@ -190,8 +217,7 @@ const appointments = ref<AppointmentItem[]>([
   },
   {
     id: 'APT-3',
-    day: 24,
-    month: 'OCT',
+    date: dateAfter(8),
     time: '09:00 AM',
     client: 'Dr. Leah Gonzales',
     phone: '+63 905 123 9988',
@@ -202,12 +228,16 @@ const appointments = ref<AppointmentItem[]>([
   }
 ])
 
+const upcomingAppointments = computed(() => appointments.value
+  .filter(a => a.date >= dateInputValue(new Date()) && a.status !== 'Completed' && a.status !== 'Cancelled')
+  .sort((a, b) => a.date.localeCompare(b.date)))
+
 const showNewApptModal = ref(false)
 const newAppt = reactive({
   client: '',
   phone: '',
   property: 'Uptown Butuan 2BR Condominium',
-  date: '2026-10-25',
+  date: dateAfter(1),
   time: '11:00 AM',
   type: 'In-person Viewing'
 })
@@ -217,12 +247,19 @@ function addAppointment() {
     ui.toast('Please enter client name.', 'error')
     return
   }
-  const dateObj = new Date(newAppt.date || Date.now())
-  const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
+  if (!newAppt.date || newAppt.date < dateInputValue(new Date())) {
+    ui.toast('Please select today or a future date.', 'error')
+    return
+  }
+  const [year, month, day] = newAppt.date.split('-').map(Number)
+  const dateObj = new Date(year, month - 1, day)
+  if (Number.isNaN(dateObj.getTime()) || dateInputValue(dateObj) !== newAppt.date) {
+    ui.toast('Please select a valid appointment date.', 'error')
+    return
+  }
   appointments.value.unshift({
     id: `APT-${Date.now().toString().slice(-4)}`,
-    day: dateObj.getDate() || 25,
-    month: months[dateObj.getMonth()] || 'OCT',
+    date: newAppt.date,
     time: newAppt.time || '10:00 AM',
     client: newAppt.client,
     phone: newAppt.phone || '+63 917 000 0000',
@@ -468,8 +505,10 @@ function signOut() {
           <p class="ws-signed-label">Authorized Real Estate Agent</p>
           <p class="ws-signed-email">{{ auth.user.email }}</p>
           <p class="ws-signed-note">{{ profileData.prcLicense }}</p>
-          <VerifiedBadge v-if="verified" style="margin-top:8px" />
-          <button class="btn btn-ghost btn-sm ws-signout" @click="signOut">Sign out</button>
+          <div class="ws-hero-actions">
+            <VerifiedBadge v-if="verified" />
+            <button class="btn btn-ghost btn-sm ws-signout" @click="signOut"><span>Sign out</span></button>
+          </div>
         </div>
       </div>
     </div>
@@ -488,7 +527,6 @@ function signOut() {
             <span v-if="tab.badge" class="ws-tab-badge">{{ tab.badge }}</span>
           </button>
         </nav>
-        <WorkspaceTabSelect v-model="activeTab" :tabs="tabs" />
       </div>
     </div>
 
@@ -572,8 +610,12 @@ function signOut() {
               <span class="ws-stat-label">Upcoming viewings</span>
               <span class="ws-stat-icon"><Icon name="calendar" /></span>
             </div>
-            <div class="ws-stat-val">{{ appointments.filter(a => a.status !== 'Cancelled').length }}</div>
-            <div class="ws-stat-sub">Next scheduled for Oct 19, 10:00 AM</div>
+            <div class="ws-stat-val">{{ upcomingAppointments.length }}</div>
+            <div class="ws-stat-sub">
+              {{ upcomingAppointments.length
+                ? `Next scheduled for ${appointmentDateLabel(upcomingAppointments[0].date)}, ${upcomingAppointments[0].time}`
+                : 'No upcoming viewings scheduled' }}
+            </div>
           </div>
 
           <div class="ws-stat clickable" @click="activeTab = 'messages'">
@@ -605,10 +647,10 @@ function signOut() {
               </div>
               <button class="ws-link-btn" @click="activeTab = 'appointments'">Full calendar view →</button>
             </div>
-            <div v-for="a in appointments.slice(0, 3)" :key="a.id" class="ws-appt">
+            <div v-for="a in upcomingAppointments.slice(0, 3)" :key="a.id" class="ws-appt">
               <div class="ws-appt-date">
-                <span class="ws-appt-day">{{ a.day }}</span>
-                <span class="ws-appt-month">{{ a.month }}</span>
+                <span class="ws-appt-day">{{ appointmentDateParts(a.date).day }}</span>
+                <span class="ws-appt-month">{{ appointmentDateParts(a.date).month }}</span>
               </div>
               <div class="ws-appt-info">
                 <b>{{ a.client }}</b>
@@ -653,7 +695,7 @@ function signOut() {
             <h2 class="ws-section-title">Assigned Client Requests ({{ filteredRequests.length }})</h2>
             <p class="ws-section-sub">Direct client inquiries for your listings forwarded by the BahayHub admin authority.</p>
           </div>
-          <div class="ws-filter-pills">
+          <div class="ws-filter-pills ws-agent-request-filters">
             <button
               v-for="f in ['All', 'New', 'Contacted', 'Tour Scheduled', 'Resolved']" :key="f"
               :class="['pill', { 'active-pill': reqFilter === f }]"
@@ -738,7 +780,7 @@ function signOut() {
             <div class="form-row">
               <label>Date &amp; Time</label>
               <div style="display:flex;gap:10px">
-                <input v-model="newAppt.date" type="date" class="input" />
+                <input v-model="newAppt.date" type="date" class="input" :min="todayDate" />
                 <input v-model="newAppt.time" class="input" placeholder="e.g. 10:00 AM" />
               </div>
             </div>
@@ -753,8 +795,8 @@ function signOut() {
           <div v-for="a in appointments" :key="a.id" class="ws-card ws-appt-card">
             <div class="ws-appt-card-left">
               <div class="ws-appt-calendar-badge">
-                <span class="day">{{ a.day }}</span>
-                <span class="month">{{ a.month }}</span>
+                <span class="day">{{ appointmentDateParts(a.date).day }}</span>
+                <span class="month">{{ appointmentDateParts(a.date).month }}</span>
               </div>
               <div class="ws-appt-meta">
                 <div style="display:flex;align-items:center;gap:8px">

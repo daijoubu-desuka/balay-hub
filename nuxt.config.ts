@@ -29,8 +29,9 @@ export default defineNuxtConfig({
   },
 
   nitro: {
+    compressPublicAssets: true,
     prerender: {
-      routes: ['/browse', '/agents', ...agentRoutes],
+      routes: ['/', '/browse', '/agents', ...agentRoutes],
       // Exclude query-based search URLs from static prerendering.
       ignore: [
         (route) => route.includes('?q=')
@@ -81,8 +82,15 @@ export default defineNuxtConfig({
           crossorigin: ''
         },
         {
-          rel: 'stylesheet',
-          href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap'
+          rel: 'preconnect',
+          href: 'https://images.unsplash.com',
+          crossorigin: ''
+        },
+        {
+          rel: 'preload',
+          as: 'style',
+          crossorigin: 'anonymous',
+          href: 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&display=optional'
         }
       ]
     },

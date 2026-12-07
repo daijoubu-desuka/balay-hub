@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { unsplashSrcset } from '~/utils/unsplash'
+
 useHead({
   title: 'Commercial Property in Butuan | BahayHub',
   meta: [{ name: 'description', content: 'Find shophouses, office floors, warehouses and commercial lots for sale or lease along Butuan City main business corridors.' }]
@@ -7,6 +9,8 @@ useHead({
 const router = useRouter()
 // stock photography (Unsplash); a navy panel shows if one fails to load
 const U = (id: string, w = 1000) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&q=80`
+const heroImage = U('photo-1486406146926-c627a92ad1ab', 1800)
+const heroSrcset = unsplashSrcset(heroImage, [640, 960, 1280, 1800])
 const hide = (e: Event) => ((e.target as HTMLImageElement).style.visibility = 'hidden')
 
 const propertyTypes = [
@@ -60,7 +64,7 @@ function browseType(title: string) { router.push({ path: '/browse', query: { q: 
 <template>
   <div class="ph-page">
     <section class="ph-hero">
-      <img :src="U('photo-1486406146926-c627a92ad1ab', 1800)" alt="" fetchpriority="high" @error="hide" />
+      <img :src="heroImage" :srcset="heroSrcset" sizes="100vw" alt="" fetchpriority="high" @error="hide" />
       <div class="wrap ph-hero-in">
         <nav class="ph-crumb" aria-label="Breadcrumb"><NuxtLink to="/">Home</NuxtLink><span>/</span><span>Commercial</span></nav>
         <p class="ph-eyebrow">Commercial real estate · Butuan City</p>
@@ -79,7 +83,7 @@ function browseType(title: string) { router.push({ path: '/browse', query: { q: 
       </div>
     </div>
 
-    <section id="types" class="ph-section" style="scroll-margin-top:80px">
+    <section id="types" class="ph-section ph-after-stats" style="scroll-margin-top:80px">
       <div class="wrap">
         <div class="ph-head">
           <div>
@@ -90,7 +94,7 @@ function browseType(title: string) { router.push({ path: '/browse', query: { q: 
         </div>
         <div class="ph-grid2">
           <article v-for="(t, i) in propertyTypes" :key="t.title" v-reveal="i" class="ph-card ph-hcard">
-            <div class="ph-media"><img :src="t.img" :alt="t.alt" loading="lazy" @error="hide" /></div>
+            <div class="ph-media"><img :src="t.img" :srcset="unsplashSrcset(t.img, [320, 480, 720, 1000])" sizes="(max-width: 680px) 100vw, 50vw" :alt="t.alt" loading="lazy" @error="hide" /></div>
             <div class="ph-body">
               <h3>{{ t.title }}</h3>
               <p class="ph-desc">{{ t.desc }}</p>
@@ -117,7 +121,7 @@ function browseType(title: string) { router.push({ path: '/browse', query: { q: 
         <div class="ph-tiles">
           <article v-for="(c, i) in corridors" :key="c.name" v-reveal="i" class="ph-tile">
             <div class="ph-media">
-              <img :src="c.img" :alt="`${c.name}, Butuan City`" loading="lazy" @error="hide" />
+              <img :src="c.img" :srcset="unsplashSrcset(c.img, [320, 480, 640, 700])" sizes="(max-width: 680px) 50vw, 25vw" :alt="`${c.name}, Butuan City`" loading="lazy" @error="hide" />
               <div class="ph-chips"><span class="ph-chip">{{ c.tag }}</span></div>
               <div class="ph-on-photo"><b>{{ c.name }}</b></div>
             </div>

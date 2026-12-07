@@ -26,7 +26,7 @@ function out() { auth.logout(); ui.toast('You have been logged out.', 'success')
 </script>
 
 <template>
-  <div v-if="auth.user" class="wrap">
+  <div v-if="auth.user" class="wrap account-page">
     <section class="acct-hero">
       <p class="ph-eyebrow">My account · Butuan City</p>
       <h1>Hello, {{ auth.user.name.split(' ')[0] }}.</h1>

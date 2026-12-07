@@ -2,16 +2,17 @@ import { defineStore } from 'pinia'
 import { PRC_DOCS, type PrcForm } from '~/composables/useValidators'
 
 export type PrcStatus = 'Pending review' | 'Verified' | 'Rejected' | 'Expired'
+export interface CredentialFile { label: string; name: string; evidenceId?: string; type?: string }
 export interface Credential {
   agentId: string; fullName: string; prcLicenseNo: string; licenseType: 'Real Estate Broker' | 'Salesperson'
   expiryDate: string; document: string; status: PrcStatus; rejectionReason: string; reviewedAt: string
-  years: number; areas: string; broker: string; tin: string; files: { label: string; name: string }[]
-  licenseUrl?: string; photoUrl?: string
+  years: number; areas: string; broker: string; tin: string; files: CredentialFile[]
+  licenseUrl?: string; licenseEvidenceId?: string; photoUrl?: string
 }
-export const credFrom = (f: PrcForm) => ({
+export const credFrom = (f: PrcForm, evidence: { license?: string; docs: Partial<Record<typeof PRC_DOCS[number]['key'], string>> }) => ({
   prcLicenseNo: f.no, licenseType: f.type, expiryDate: f.expiry, document: f.file!.name, years: +f.years, areas: f.areas.trim(),
-  broker: f.type === 'Salesperson' ? f.broker.trim() : '', tin: f.tin.replace(/\D/g, ''), licenseUrl: f.fileUrl, photoUrl: f.photoUrl,
-  files: PRC_DOCS.filter(d => f.docs[d.key]).map(d => ({ label: d.label, name: f.docs[d.key]!.name }))
+  broker: f.type === 'Salesperson' ? f.broker.trim() : '', tin: f.tin.replace(/\D/g, ''), licenseUrl: f.fileUrl, licenseEvidenceId: evidence.license, photoUrl: f.photoUrl,
+  files: PRC_DOCS.filter(d => f.docs[d.key]).map(d => ({ label: d.label, name: f.docs[d.key]!.name, evidenceId: evidence.docs[d.key], type: f.docs[d.key]!.type }))
 })
 const C = (agentId: string, fullName: string, no: string, licenseType: Credential['licenseType'], expiryDate: string, status: PrcStatus, rejectionReason = '', x: Partial<Credential> = {}): Credential =>
   ({ agentId, fullName, prcLicenseNo: no, licenseType, expiryDate, document: 'license.jpg', status, years: 6, areas: 'Butuan City, Agusan del Norte', broker: licenseType === 'Salesperson' ? 'Rica Santos' : '', tin: '123456789',

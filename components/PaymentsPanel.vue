@@ -75,12 +75,12 @@ const countFmt = (n: number) => String(n)
             <p class="ws-card-sub" style="margin-bottom:0">{{ admin ? 'Admins see all payments and can update their status. Changes are saved in this browser.' : 'New deals stay Pending until an admin marks them Paid. You cannot change a status.' }}</p>
           </div>
         </div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
-          <button class="btn btn-orange" @click="showModal = true">{{ admin ? 'Record payment' : 'Record deal' }} →</button>
-          <div class="seg" role="group" aria-label="Filter by type">
+        <div class="ws-payments-toolbar">
+          <button class="btn btn-orange ws-payments-action" @click="showModal = true">{{ admin ? 'Record payment' : 'Record deal' }} →</button>
+          <div class="seg x-filter-seg x-filter-seg-3" role="group" aria-label="Filter by type">
             <button v-for="f in ['All', 'Sale', 'Rent']" :key="f" type="button" :aria-pressed="filter === f" @click="filter = f as any">{{ f }}</button>
           </div>
-          <button v-if="admin" class="btn btn-ghost btn-sm" style="margin-left:auto" @click="exportCsv">Export CSV</button>
+          <button v-if="admin" class="btn btn-ghost btn-sm ws-payments-export" @click="exportCsv">Export CSV</button>
         </div>
 
         <div v-if="!ready" class="x-skel" aria-busy="true"><i v-for="n in 4" :key="n" /></div>

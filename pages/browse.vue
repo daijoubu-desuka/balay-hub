@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { unsplashSrcset } from '~/utils/unsplash'
+
 useHead({
   title: 'Browse Properties in Butuan | BahayHub',
   meta: [{ name: 'description', content: 'Browse houses, condominiums, lots, and commercial spaces for sale in Butuan City. Filter by price, location, and type.' }]
@@ -8,6 +10,8 @@ const store = usePropertyStore()
 // same key as PropertyBrowser, so the data is fetched once and the hero numbers render on the server too
 await useAsyncData('properties', async () => { await store.load(); return true })
 const U = (id: string, w = 900) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&q=80`
+const heroImage = U('photo-1512917774080-9991f1c4c750', 1920)
+const heroSrcset = unsplashSrcset(heroImage, [640, 960, 1280, 1920])
 const hide = (e: Event) => ((e.target as HTMLImageElement).style.visibility = 'hidden')
 
 // live numbers from the listing data (fallbacks while it loads)
@@ -42,7 +46,7 @@ function pickArea(name: string) {
 <template>
   <div class="home">
     <section class="ph-hero home-hero">
-      <img :src="U('photo-1512917774080-9991f1c4c750', 1920)" alt="" fetchpriority="high" @error="hide" />
+      <img :src="heroImage" :srcset="heroSrcset" sizes="100vw" alt="" fetchpriority="high" @error="hide" />
       <div class="wrap ph-hero-in">
         <p class="ph-eyebrow">Butuan City · Agusan del Norte</p>
         <h1>Find your home in Butuan City.</h1>
@@ -70,7 +74,7 @@ function pickArea(name: string) {
         <div class="ph-tiles">
           <button v-for="(a, i) in areas" :key="a.name" v-reveal="i" type="button" class="ph-tile home-tile" @click="pickArea(a.name)">
             <div class="ph-media">
-              <img :src="a.img" :alt="`Homes in ${a.name}, Butuan City`" loading="lazy" @error="hide" />
+              <img :src="a.img" :srcset="unsplashSrcset(a.img, [320, 480, 720, 900])" sizes="(max-width: 680px) 50vw, 25vw" :alt="`Homes in ${a.name}, Butuan City`" loading="lazy" @error="hide" />
               <div class="ph-chips"><span class="ph-chip">{{ count(a.name) }} listing{{ count(a.name) === 1 ? '' : 's' }}</span></div>
               <div class="ph-on-photo"><b>{{ a.name }}</b><small>{{ a.note }}</small></div>
             </div>

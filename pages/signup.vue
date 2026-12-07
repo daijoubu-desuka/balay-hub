@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Role } from '~/stores/auth'
+import { removePrcEvidence, savePrcEvidence, type PrcEvidenceRefs } from '~/composables/useCredentialEvidence'
 
 definePageMeta({ layout: 'auth' })
 useHead({ title: 'Sign up | BahayHub Butuan' })
@@ -75,12 +76,34 @@ async function next() {
   if (Object.keys(stepErrors.value).length) { ui.toast('Please fix the highlighted fields.', 'error'); return }
   if (!last.value) { step.value++; return }
   loading.value = true
+  let evidence: PrcEvidenceRefs | undefined
+  if (isAgent.value) {
+    try {
+      evidence = await savePrcEvidence(`signup-${Date.now()}-${Math.random().toString(36).slice(2)}`, prc)
+    } catch {
+      loading.value = false
+      serverError.value = 'Your documents could not be saved in this browser. Check available storage and try again.'
+      ui.toast(serverError.value, 'error')
+      return
+    }
+  }
   const res = await auth.signup({ name: form.name, email: form.email, password: form.password, role: form.role })
   loading.value = false
-  if (!res.ok) { serverError.value = res.error || 'Could not create the account.'; step.value = 1; return }
+  if (!res.ok) {
+    if (evidence) {
+      try {
+        await removePrcEvidence(evidence)
+      } catch {
+        serverError.value = `${res.error || 'Could not create the account.'} Temporary document copies could not be cleared from this browser.`
+        step.value = 1
+        return
+      }
+    }
+    serverError.value = res.error || 'Could not create the account.'; step.value = 1; return
+  }
   // new accounts start as "Pending review" until an admin verifies the documents
   if (res.id) {
-    if (isAgent.value) creds.submit({ agentId: res.id, fullName: form.name.trim(), ...credFrom(prc) })
+    if (isAgent.value && evidence) creds.submit({ agentId: res.id, fullName: form.name.trim(), ...credFrom(prc, evidence) })
     else ids.submit(res.id, form.name.trim(), buyer)
   }
   createdName.value = form.name.trim().split(' ')[0]

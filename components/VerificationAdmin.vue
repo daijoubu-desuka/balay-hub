@@ -64,9 +64,23 @@ const cls = (s: string) => (s === 'Verified' ? 'paid' : s === 'Pending review' ?
           <div v-if="cur.reviewedAt"><dt>Reviewed</dt><dd>{{ cur.reviewedAt }}</dd></div>
         </dl>
         <p class="ws-card-eyebrow" style="margin:16px 0 6px">Submitted documents</p>
-        <ul class="x-files">
-          <li><span>PRC license photo</span><b>{{ cur.document }}</b></li>
-          <li v-for="f in cur.files" :key="f.label"><span>{{ f.label }}</span><b>{{ f.name }}</b></li>
+        <ul class="x-files x-evidence-files">
+          <li>
+            <span>PRC license photo</span>
+            <div class="x-evidence-item">
+              <b>{{ cur.document }}</b>
+              <CredentialEvidenceView v-if="cur.licenseEvidenceId" :file-id="cur.licenseEvidenceId" :file-name="cur.document" />
+              <small v-else class="x-muted">Demo record · no uploaded file</small>
+            </div>
+          </li>
+          <li v-for="f in cur.files" :key="f.label">
+            <span>{{ f.label }}</span>
+            <div class="x-evidence-item">
+              <b>{{ f.name }}</b>
+              <CredentialEvidenceView v-if="f.evidenceId" :file-id="f.evidenceId" :file-name="f.name" />
+              <small v-else class="x-muted">Demo record · no uploaded file</small>
+            </div>
+          </li>
         </ul>
         <p v-if="cur.status === 'Rejected'" class="x-reason" style="margin-top:12px">Reason: {{ cur.rejectionReason }}</p>
         <div v-if="cur.status === 'Pending review'" style="display:flex;gap:8px;margin-top:16px">

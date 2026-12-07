@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { unsplashSrcset } from '~/utils/unsplash'
+
 useHead({
   title: 'New Developments in Butuan | BahayHub',
   meta: [{ name: 'description', content: 'Explore new real estate developments in Butuan City — master-planned communities, pre-selling condos, and subdivision projects.' }]
@@ -7,6 +9,8 @@ useHead({
 const router = useRouter()
 // stock photography (Unsplash); a navy panel shows if one fails to load
 const U = (id: string, w = 1000) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&q=80`
+const heroImage = U('photo-1600585154340-be6161a56a0c', 1800)
+const heroSrcset = unsplashSrcset(heroImage, [640, 960, 1280, 1800])
 const hide = (e: Event) => ((e.target as HTMLImageElement).style.visibility = 'hidden')
 
 const developments = [
@@ -61,7 +65,7 @@ function browseItem(name: string) { router.push({ path: '/browse', query: { q: n
 <template>
   <div class="ph-page">
     <section class="ph-hero">
-      <img :src="U('photo-1600585154340-be6161a56a0c', 1800)" alt="" fetchpriority="high" @error="hide" />
+      <img :src="heroImage" :srcset="heroSrcset" sizes="100vw" alt="" fetchpriority="high" @error="hide" />
       <div class="wrap ph-hero-in">
         <nav class="ph-crumb" aria-label="Breadcrumb"><NuxtLink to="/">Home</NuxtLink><span>/</span><span>New Developments</span></nav>
         <p class="ph-eyebrow">New developments · Butuan City</p>
@@ -80,7 +84,7 @@ function browseItem(name: string) { router.push({ path: '/browse', query: { q: n
       </div>
     </div>
 
-    <section id="projects" class="ph-section" style="scroll-margin-top:80px">
+    <section id="projects" class="ph-section ph-after-stats" style="scroll-margin-top:80px">
       <div class="wrap">
         <div class="ph-head">
           <div>
@@ -92,7 +96,7 @@ function browseItem(name: string) { router.push({ path: '/browse', query: { q: n
         <div class="ph-grid3">
           <article v-for="(d, i) in developments" :key="d.id" v-reveal="i" class="ph-card">
             <div class="ph-media">
-              <img :src="d.img" :alt="`${d.name}, ${d.type.toLowerCase()} in ${d.location}`" loading="lazy" @error="hide" />
+              <img :src="d.img" :srcset="unsplashSrcset(d.img, [320, 480, 720, 1000])" sizes="(max-width: 680px) 100vw, 50vw" :alt="`${d.name}, ${d.type.toLowerCase()} in ${d.location}`" loading="lazy" @error="hide" />
               <div class="ph-chips">
                 <span class="ph-chip" :class="d.completion === 'Ready now' ? 'ok' : ''">{{ d.status }}</span>
                 <span v-if="d.hot" class="ph-chip hot">Selling fast</span>

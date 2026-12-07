@@ -40,7 +40,10 @@ watch(() => route.query.tab, t => {
   if (!route.query.focus) window.scrollTo({ top: 0, behavior: 'smooth' }) // a focused row scrolls itself into view
 })
 // clicking a tab writes it to the URL, so a notification that links to any tab is always a real navigation
-watch(activeTab, t => { if (route.query.tab !== t) router.replace({ query: { tab: t } }) })
+watch(activeTab, t => {
+  ui.workspaceActiveTab = t
+  if (route.query.tab !== t) router.replace({ query: { tab: t } })
+}, { immediate: true })
 
 const HERO: Record<string, [string, string]> = {
   payments: ['Keep every sale on record.', 'Log every payment, update its status, and track the 10% commission.'],
@@ -383,11 +386,30 @@ interface AdminAppointment {
   status: 'Confirmed' | 'Pending' | 'Completed'
 }
 
+function adminDateInputValue(date: Date) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function adminDateAfter(days: number) {
+  const date = new Date()
+  date.setHours(12, 0, 0, 0)
+  date.setDate(date.getDate() + days)
+  return adminDateInputValue(date)
+}
+
+function adminAppointmentDateLabel(value: string) {
+  const [year, month, day] = value.split('-').map(Number)
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(new Date(year, month - 1, day))
+}
+
 const adminAppts = ref<AdminAppointment[]>([
-  { id: 'AP-1', client: 'Maria Santos', agent: 'Sarah Jenkins', property: 'Uptown Butuan 2BR Condominium', date: 'Oct 19, 2026', time: '10:00 AM', status: 'Confirmed' },
-  { id: 'AP-2', client: 'Carlos Mendoza', agent: 'Michael Chang', property: 'Downtown Butuan Executive Loft', date: 'Oct 21, 2026', time: '02:30 PM', status: 'Pending' },
-  { id: 'AP-3', client: 'Dr. Leah Gonzales', agent: 'Carlos Morales', property: 'Modern Tropical House with Pool', date: 'Oct 24, 2026', time: '09:00 AM', status: 'Confirmed' },
-  { id: 'AP-4', client: 'Engr. Roberto Gomez', agent: 'Carlos Morales', property: 'J.C. Aquino Commercial Space', date: 'Oct 25, 2026', time: '03:00 PM', status: 'Confirmed' }
+  { id: 'AP-1', client: 'Maria Santos', agent: 'Sarah Jenkins', property: 'Uptown Butuan 2BR Condominium', date: adminDateAfter(3), time: '10:00 AM', status: 'Confirmed' },
+  { id: 'AP-2', client: 'Carlos Mendoza', agent: 'Michael Chang', property: 'Downtown Butuan Executive Loft', date: adminDateAfter(5), time: '02:30 PM', status: 'Pending' },
+  { id: 'AP-3', client: 'Dr. Leah Gonzales', agent: 'Carlos Morales', property: 'Modern Tropical House with Pool', date: adminDateAfter(8), time: '09:00 AM', status: 'Confirmed' },
+  { id: 'AP-4', client: 'Engr. Roberto Gomez', agent: 'Carlos Morales', property: 'J.C. Aquino Commercial Space', date: adminDateAfter(9), time: '03:00 PM', status: 'Confirmed' }
 ])
 
 interface AdminOffer {
@@ -462,9 +484,10 @@ function exportAuditLog() {
 // Stats computed
 const publishedCount = computed(() => moderationListings.value.filter(l => l.status === 'Approved & Published').length + 3)
 const reviewCount = computed(() => moderationListings.value.filter(l => l.status === 'Awaiting Review').length)
-const verifiedAgentsCount = computed(() => agentsList.value.filter(a => a.verified).length)
+const verifiedCredentialCount = computed(() => creds.items.filter(c => creds.isVerified(c.agentId)).length)
 const openReqCount = computed(() => requests.value.filter(r => r.statusTag !== 'Resolved').length)
 const tabsWithBadges = computed(() => tabs.map(t => ({ ...t, badge: badgeOf(t.id) })))
+watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true })
 </script>
 
 <template>
@@ -499,7 +522,6 @@ const tabsWithBadges = computed(() => tabs.map(t => ({ ...t, badge: badgeOf(t.id
             <span v-if="badgeOf(tab.id) > 0" class="ws-tab-badge">{{ badgeOf(tab.id) }}</span>
           </button>
         </nav>
-        <WorkspaceTabSelect v-model="activeTab" :tabs="tabsWithBadges" />
       </div>
     </div>
 
@@ -581,7 +603,7 @@ const tabsWithBadges = computed(() => tabs.map(t => ({ ...t, badge: badgeOf(t.id
             </NuxtLink>
             <p v-if="!queue.length" class="x-empty" style="padding:14px 0">Nothing to review. All licenses and IDs are decided.</p>
             <div class="ws-coverage-stats" style="margin-top:8px">
-              <div class="ws-coverage-row"><span>Verified agents</span><b>{{ creds.items.filter(c => c.status === 'Verified').length }} / {{ creds.items.length }}</b></div>
+              <div class="ws-coverage-row"><span>Verified agents</span><b>{{ verifiedCredentialCount }} / {{ creds.items.length }}</b></div>
               <div class="ws-coverage-row"><span>Verified buyers</span><b>{{ idChecks.items.filter(c => c.status === 'Verified').length }} / {{ idChecks.items.length }}</b></div>
             </div>
           </div>
@@ -609,13 +631,13 @@ const tabsWithBadges = computed(() => tabs.map(t => ({ ...t, badge: badgeOf(t.id
             <div class="ws-stat-sub">Submitted by local agents</div>
           </div>
 
-          <div class="ws-stat clickable" @click="activeTab = 'agents'">
+          <div class="ws-stat clickable" @click="activeTab = 'verification'">
             <div class="ws-stat-top">
               <span class="ws-stat-label">Agents verified</span>
               <span class="ws-stat-icon"><Icon name="shield" /></span>
             </div>
-            <div class="ws-stat-val">{{ verifiedAgentsCount }} / {{ agentsList.length }}</div>
-            <div class="ws-stat-sub">PRC real estate licenses checked</div>
+            <div class="ws-stat-val">{{ verifiedCredentialCount }} / {{ creds.items.length }}</div>
+            <div class="ws-stat-sub">Active PRC licenses checked</div>
           </div>
 
           <div class="ws-stat clickable" @click="activeTab = 'client-reqs'">
@@ -667,7 +689,7 @@ const tabsWithBadges = computed(() => tabs.map(t => ({ ...t, badge: badgeOf(t.id
             <div class="ws-map-real"><iframe title="Map of Butuan City" loading="lazy" src="https://www.openstreetmap.org/export/embed.html?bbox=125.47%2C8.89%2C125.60%2C8.99&amp;layer=mapnik&amp;marker=8.9475%2C125.5406" /></div>
             <div class="ws-coverage-stats">
               <div class="ws-coverage-row"><span>Total Audit Events</span><b>{{ activityEvents.length }}</b></div>
-              <div class="ws-coverage-row"><span>Registered Agents</span><b>{{ agentsList.length }}</b></div>
+              <div class="ws-coverage-row"><span>Agent profiles</span><b>{{ agentsList.length }}</b></div>
               <div class="ws-coverage-row"><span>Platform Viewings</span><b>{{ adminAppts.length }}</b></div>
             </div>
           </div>
@@ -929,12 +951,12 @@ const tabsWithBadges = computed(() => tabs.map(t => ({ ...t, badge: badgeOf(t.id
             <h2 class="ws-section-title">Platform Viewings &amp; Offers</h2>
             <p class="ws-section-sub">Oversight of active viewing tours and submitted purchase contracts across Butuan.</p>
           </div>
-          <div class="seg" role="group">
+          <div class="seg x-filter-seg x-filter-seg-2" role="group">
             <button type="button" :aria-pressed="apptsOffersMode === 'viewings'" @click="apptsOffersMode = 'viewings'">
-              Property Viewings ({{ adminAppts.length }})
+              Viewings ({{ adminAppts.length }})
             </button>
             <button type="button" :aria-pressed="apptsOffersMode === 'offers'" @click="apptsOffersMode = 'offers'">
-              Purchase Offers ({{ adminOffers.length }})
+              Offers ({{ adminOffers.length }})
             </button>
           </div>
         </div>
@@ -947,7 +969,7 @@ const tabsWithBadges = computed(() => tabs.map(t => ({ ...t, badge: badgeOf(t.id
               <div class="ws-req-info">
                 <b>{{ a.property }}</b>
                 <p>Client: {{ a.client }} · Assigned Agent: <b style="color:var(--navy)">{{ a.agent }}</b></p>
-                <small style="color:var(--muted)"><Icon name="calendar" /> {{ a.date }} at {{ a.time }}</small>
+                <small style="color:var(--muted)"><Icon name="calendar" /> {{ adminAppointmentDateLabel(a.date) }} at {{ a.time }}</small>
               </div>
               <div style="display:flex;align-items:center;gap:10px">
                 <span :class="['ws-badge', a.status === 'Confirmed' ? 'ws-badge-green' : 'ws-badge-orange']">{{ a.status }}</span>
@@ -998,7 +1020,7 @@ const tabsWithBadges = computed(() => tabs.map(t => ({ ...t, badge: badgeOf(t.id
             <h2 class="ws-section-title">System Activity Log ({{ filteredActivity.length }})</h2>
             <p class="ws-section-sub">Chronological audit trail of admin actions, routing decisions, and status updates.</p>
           </div>
-          <div style="display:flex;gap:10px;align-items:center">
+          <div class="ws-audit-controls">
             <div class="ws-filter-pills">
               <button
                 v-for="f in ['All', 'Listings', 'Agents', 'Inquiries', 'System']" :key="f"
@@ -1009,20 +1031,19 @@ const tabsWithBadges = computed(() => tabs.map(t => ({ ...t, badge: badgeOf(t.id
                 {{ f }}
               </button>
             </div>
-            <button class="btn btn-ghost btn-sm" @click="exportAuditLog">Copy JSON</button>
+            <button class="btn btn-ghost btn-sm ws-audit-export" @click="exportAuditLog">Copy JSON</button>
           </div>
         </div>
 
         <!-- Add Manual Audit Note -->
         <div class="ws-card" style="margin-bottom:18px;padding:16px">
-          <form style="display:flex;gap:10px;align-items:center" @submit.prevent="addAuditNote">
+          <form class="ws-audit-note-form" @submit.prevent="addAuditNote">
             <input
               v-model="newAuditNote"
-              class="input"
-              placeholder="Record an administrative audit remark..."
-              style="border-radius:50px;height:40px"
+              class="input ws-audit-note-input"
+              placeholder="Add an audit note..."
             />
-            <button type="submit" class="btn btn-navy btn-sm" style="height:40px;padding:0 20px">
+            <button type="submit" class="btn btn-navy btn-sm ws-audit-note-submit">
               + Log Note
             </button>
           </form>

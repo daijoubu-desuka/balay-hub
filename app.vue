@@ -5,7 +5,11 @@
     <NuxtLayout>
       <NuxtPage />
     </NuxtLayout>
-    <BrokerModal />
+    <LazyBrokerModal v-if="ui.brokerOpen" />
     <ToastHost />
   </div>
 </template>
+
+<script setup lang="ts">
+const ui = useUiStore()
+</script>
