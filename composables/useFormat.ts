@@ -10,7 +10,9 @@ export const typeLabel: Record<string, string> = {
   condominium: 'Condominium Suite',
   'house-lot': 'House & Lot',
   townhouse: 'Townhouse / Duplex',
-  commercial: 'Commercial / Office'
+  commercial: 'Commercial / Office',
+  land: 'Land',
+  apartment: 'Apartment'
 }
 
 export const stageLabel: Record<string, string> = {

@@ -82,12 +82,6 @@ export default defineNuxtConfig({
           href: 'https://images.unsplash.com',
           crossorigin: ''
         },
-        {
-          rel: 'preload',
-          as: 'style',
-          crossorigin: 'anonymous',
-          href: 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&display=optional'
-        }
       ]
     },
 

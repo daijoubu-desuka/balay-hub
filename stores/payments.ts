@@ -4,6 +4,7 @@ export type PayStatus = 'Pending' | 'Paid' | 'Refunded'
 export interface Payment {
   id: string; date: string; type: 'Sale' | 'Rent'; clientName: string; propertyTitle: string; location: string
   agent: string; amount: number; monthlyRent?: number; leaseMonths?: number; commission: number; status: PayStatus
+  clientId?: string
 }
 export interface Activity { id: string; at: string; text: string }
 

@@ -7,6 +7,8 @@ export default defineNuxtPlugin(() => {
 
   const targets: [string, any, string[]][] = [
     ['bahayhub_payments', usePaymentStore(), ['items', 'activity']],
+    ['bahayhub_offers', useOfferStore(), ['items']],
+    ['bahayhub_owner_listings', useOwnerListingStore(), ['items']],
     ['bahayhub_notifications', notify, ['items']],
     ['bahayhub_credentials', useCredentialStore(), ['items']],
     ['bahayhub_idchecks', useIdCheckStore(), ['items']],
@@ -37,6 +39,8 @@ export default defineNuxtPlugin(() => {
       } catch { /* storage full or blocked */ }
     }, { deep: true }))
   }
+  useOwnerListingStore().normalizePhotos()
+  usePropertyStore().syncOwnerListings()
 
   // every fresh start: drop old notices (read ones, and anything older than 10 min) so the bell opens clear
   const cutoff = Date.now() - 10 * 60000
@@ -46,7 +50,14 @@ export default defineNuxtPlugin(() => {
   const creds = useCredentialStore()
   for (const c of credSeed) if (!creds.items.some(x => x.agentId === c.agentId)) creds.items.push(c)
 
-  const onSync = (key: string | null) => { const t = targets.find(x => x[0] === key); if (t) load(t) }
+  const onSync = (key: string | null) => {
+    const t = targets.find(x => x[0] === key)
+    if (t) load(t)
+    if (key === 'bahayhub_owner_listings') {
+      useOwnerListingStore().normalizePhotos()
+      usePropertyStore().syncOwnerListings()
+    }
+  }
   const onStorage = (e: StorageEvent) => onSync(e.key)
   if (bc) bc.onmessage = e => onSync(e.data)
   else window.addEventListener('storage', onStorage)

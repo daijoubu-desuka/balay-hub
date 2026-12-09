@@ -1,4 +1,4 @@
-const fontStylesheet = 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&display=optional'
+const fontStylesheet = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap'
 
 export default defineNuxtPlugin(() => {
   const link = document.createElement('link')

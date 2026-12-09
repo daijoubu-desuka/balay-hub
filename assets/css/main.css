@@ -26,21 +26,21 @@
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --dur-fast: 150ms; --dur-base: 250ms; --dur-slow: 400ms; --stagger: 60ms;
   --header-h: 72px;
-  --font-body: 'DM Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-head: 'Cormorant Garamond', Georgia, serif;
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-head: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; font-family: var(--font-body); color: var(--text); background: var(--bg);
-  font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; overflow-x: hidden;
+  font-size: 16px; line-height: 1.6; -webkit-font-smoothing: antialiased; overflow-x: hidden;
 }
 img { max-width: 100%; display: block; }
 a { color: inherit; text-decoration: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: 0; padding: 0; }
-h1, h2, h3, h4 { font-family: var(--font-head); color: var(--ink); margin: 0; line-height: 1.15; letter-spacing: -.01em; }
+h1, h2, h3, h4 { font-family: var(--font-head); color: var(--ink); margin: 0; line-height: 1.25; letter-spacing: -.025em; font-weight: 700; }
 p { margin: 0; }
 ul { margin: 0; padding: 0; list-style: none; }
 :focus-visible { outline: 3px solid #3b82f6; outline-offset: 2px; border-radius: 8px; }
@@ -472,6 +472,12 @@ textarea.input { height: auto; padding: 12px 14px; resize: vertical; min-height:
 
 /* ========= Workspace (Agent / Admin) ========= */
 .ws-page { min-height: 100vh; background: var(--bg); }
+.ws-agent-layout,
+.ws-admin-layout {
+  --font-body: 'Inter', sans-serif;
+  --font-head: 'Inter', sans-serif;
+  font-family: 'Inter', sans-serif;
+}
 
 /* Hero */
 .ws-hero { background: linear-gradient(135deg, #0b2a4a 0%, #14416f 100%); color: #fff; padding: 36px 0 32px; }
@@ -774,7 +780,7 @@ textarea.input { height: auto; padding: 12px 14px; resize: vertical; min-height:
 
 @media (max-width: 680px) {
   :root { --header-h: 60px; }
-  body { font-size: 14px; }
+  body { font-size: 16px; }
 
   /* === Layout === */
   .wrap { padding: 0 clamp(16px, 5vw, 22px); }
@@ -1716,16 +1722,7 @@ a.ws-stat { color: inherit; text-decoration: none; display: block; }
   background: #fff;
   border-bottom: 1px solid var(--line);
 }
-.ws-page .ws-hero-brandmark {
-  position: absolute;
-  z-index: 0;
-  top: 50%;
-  right: 34px;
-  opacity: .64;
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-.ws-page.ws-agent-layout .ws-hero-brandmark { opacity: .24; }
+.ws-page .ws-hero-brandmark { display: none; }
 .ws-page .ws-hero-in { position: relative; z-index: 1; }
 .ws-page .ws-hero .wrap,
 .ws-page .ws-body {
@@ -1769,6 +1766,14 @@ a.ws-stat { color: inherit; text-decoration: none; display: block; }
 .ws-page .x-dashboard .x-attn-item:not(.urgent) { background: #faf8f3; }
 .ws-page .x-dashboard .x-attn-item:hover { border-color: var(--orange); }
 @media (max-width: 960px) {
+  .ws-agent-layout,
+  .ws-agent-layout *,
+  .ws-admin-layout,
+  .ws-admin-layout *,
+  .drawer-workspace,
+  .drawer-workspace * {
+    font-family: 'Inter', sans-serif;
+  }
   .ws-page.ws-app-layout { display: block; }
   .ws-page .ws-tabs-bar { display: block; }
   .ws-page .ws-tabs-bar .wrap { max-width: none; padding-inline: 20px; }
@@ -1781,11 +1786,11 @@ a.ws-stat { color: inherit; text-decoration: none; display: block; }
   }
 }
 @media (max-width: 680px) {
+  .ws-page p { text-align: left; }
+  .ws-page p.x-empty { text-align: center; }
   .ws-page .ws-hero { padding: 18px 0; }
   .ws-page .ws-hero .wrap { padding-inline: 20px; }
   .ws-page .ws-hero-card { display: none; }
-  .ws-page .ws-hero-brandmark { top: auto; right: 16px; bottom: 10px; opacity: .64; transform: scale(.8); transform-origin: right bottom; }
-  .ws-page.ws-agent-layout .ws-hero-brandmark { opacity: .64; }
   .ws-page .ws-body { padding: 16px 16px 30px; }
 }
 
@@ -1858,4 +1863,50 @@ a.ws-stat { color: inherit; text-decoration: none; display: block; }
 @media (min-width: 961px) and (max-width: 1180px) {
   .ws-page .ws-hero-card { grid-template-columns: minmax(0, 1fr); }
   .ws-page .ws-hero-actions { justify-content: flex-start; }
+}
+
+/* Readable, consistent typography across public pages and workspaces. */
+body {
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+button, input, select, textarea {
+  font-family: var(--font-body);
+}
+
+.ws-page p,
+.ws-page li,
+.ws-page label,
+.ws-page dt,
+.ws-page dd {
+  line-height: 1.55;
+}
+
+.ws-page .ws-sub,
+.ws-page .ws-section-sub,
+.ws-page .ws-card-sub,
+.ws-page .ws-req-info p,
+.ws-page .ws-appt-info p,
+.ws-page .ws-offer-details-box,
+.ws-page .ws-coverage-row,
+.workspace-sidebar-link,
+.workspace-sidebar-location {
+  font-size: 15px;
+}
+
+.ws-page .ws-eyebrow,
+.ws-page .ws-section-eyebrow,
+.ws-page .ws-card-eyebrow,
+.ws-page .ws-signed-label,
+.workspace-sidebar-brand > span,
+.workspace-sidebar-group > p {
+  font-size: 12px;
+}
+
+.ws-page .ws-badge,
+.ws-page .ws-tab-badge,
+.ws-page .btn-sm,
+.workspace-sidebar-badge {
+  font-size: 13px;
 }

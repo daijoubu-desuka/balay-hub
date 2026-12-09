@@ -112,12 +112,22 @@ export const usePropertyStore = defineStore('properties', {
       this.loading = true
       this.error = ''
       try {
-        this.items = JSON.parse(JSON.stringify(listingData)) as Property[] // own copy, never the shared module data
+        const base = JSON.parse(JSON.stringify(listingData)) as Property[] // own copy, never the shared module data
+        const published = useOwnerListingStore().items.flatMap(submission =>
+          submission.status === 'Published' && submission.publishedProperty ? [submission.publishedProperty] : [])
+        this.items = [...base, ...published]
         this.loaded = true
       } catch {
         this.error = 'We could not load the property list. Please reload the page and try again.'
       }
       this.loading = false
+    },
+    syncOwnerListings() {
+      if (!this.loaded) return
+      const base = this.items.filter(property => !property.id.startsWith('owner-listing-'))
+      const published = useOwnerListingStore().items.flatMap(submission =>
+        submission.status === 'Published' && submission.publishedProperty ? [submission.publishedProperty] : [])
+      this.items = [...base, ...published]
     },
     retry() { this.loaded = false; return this.load() },
     hydrateLocal() {

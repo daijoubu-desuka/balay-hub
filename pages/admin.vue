@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { ClientRequest } from '~/stores/requests'
+import type { OwnerListingStatus } from '~/stores/owner-listings'
+import type { Property } from '~/stores/properties'
 
 definePageMeta({ middleware: 'auth', ssr: false })
 useHead({ title: 'Admin Workspace | BahayHub Butuan' })
@@ -13,6 +15,8 @@ const creds = useCredentialStore()
 const idChecks = useIdCheckStore()
 const msgStore = useMessageStore()
 const requestStore = useRequestStore()
+const ownerListingStore = useOwnerListingStore()
+const propertyStore = usePropertyStore()
 
 // Guard admin workspace
 watch(() => auth.user, u => {
@@ -299,6 +303,85 @@ function setListingStatus(item: ModerationListing, s: ModerationListing['status'
   }
 }
 
+const ownerReviewNotes = reactive<Record<string, string>>({})
+const ownerAgentAssignments = reactive<Record<string, string>>({})
+const assignableOwnerAgents = computed(() => auth.users
+  .filter(user => user.role === 'agent' && creds.isVerified(user.id))
+  .map(user => ({ id: user.id, name: user.name })))
+function reviewOwnerSubmission(id: string, status: OwnerListingStatus) {
+  const submission = ownerListingStore.items.find(item => item.id === id)
+  if (!submission) return
+  ownerListingStore.review(id, status, ownerReviewNotes[id] ?? '')
+  ui.toast(`${submission.propertyTitle}: ${status}.`, status === 'Declined' ? 'info' : 'success')
+  logActivity('Listings', `${submission.propertyTitle} owner submission set to ${status}`)
+}
+async function publishOwnerSubmission(id: string) {
+  const submission = ownerListingStore.items.find(item => item.id === id)
+  const agent = assignableOwnerAgents.value.find(user => user.id === ownerAgentAssignments[id])
+  if (!submission || submission.status !== 'Approved for agent follow-up') {
+    ui.toast('Approve the submission before publishing it.', 'error')
+    return
+  }
+  if (!agent) {
+    ui.toast('Choose a verified agent to assign this property to.', 'error')
+    return
+  }
+  if (!submission.photos.length) {
+    ui.toast('At least one property photo is required before publishing.', 'error')
+    return
+  }
+  const typeByName: Record<string, string> = {
+    'House and lot': 'house-lot',
+    Condominium: 'condominium',
+    Townhouse: 'townhouse',
+    Land: 'land',
+    Commercial: 'commercial',
+    Apartment: 'apartment'
+  }
+  const propertyType = typeByName[submission.propertyType]
+  if (!propertyType) {
+    ui.toast('This property type cannot be published yet.', 'error')
+    return
+  }
+  const property: Property = {
+    id: `owner-listing-${submission.id.toLowerCase()}`,
+    title: submission.propertyTitle,
+    listing: submission.listingType === 'Rent' ? 'rent' : 'sale',
+    type: propertyType,
+    price: submission.askingPrice,
+    location: submission.location,
+    beds: submission.bedrooms,
+    baths: submission.bathrooms,
+    sqm: submission.floorArea,
+    lot: null,
+    stage: 'resale',
+    status: 'available',
+    hoa: 0,
+    development: false,
+    badge: 'Owner listed',
+    tag: submission.listingType === 'Rent' ? 'For Rent' : 'For Sale',
+    note: null,
+    features: [],
+    agent: { name: agent.name, initials: agent.name.split(' ').map(part => part[0]).slice(0, 2).join('').toUpperCase() },
+    images: submission.photos,
+    description: submission.description,
+    cta: null
+  }
+  await propertyStore.load()
+  if (!propertyStore.loaded) {
+    ui.toast(propertyStore.error || 'The public property list could not be loaded.', 'error')
+    return
+  }
+  ownerListingStore.publish(id, agent.name, property)
+  if (submission.status !== 'Published') {
+    ui.toast('This submission could not be published. Please try again.', 'error')
+    return
+  }
+  propertyStore.syncOwnerListings()
+  ui.toast(`${submission.propertyTitle} is assigned to ${agent.name} and published.`, 'success')
+  logActivity('Listings', `${submission.propertyTitle} published and assigned to ${agent.name}`)
+}
+
 // 4. Appointments & Offers Monitor
 interface AdminAppointment {
   id: string
@@ -409,7 +492,7 @@ async function exportAuditLog() {
 
 // Stats computed
 const publishedCount = computed(() => moderationListings.value.filter(l => l.status === 'Approved & Published').length + 3)
-const reviewCount = computed(() => moderationListings.value.filter(l => l.status === 'Awaiting Review').length)
+const reviewCount = computed(() => moderationListings.value.filter(l => l.status === 'Awaiting Review').length + ownerListingStore.pendingCount)
 const verifiedCredentialCount = computed(() => creds.items.filter(c => creds.isVerified(c.agentId)).length)
 const openReqCount = computed(() => requests.value.filter(r => r.statusTag !== 'Resolved').length)
 const tabsWithBadges = computed(() => tabs.map(t => ({ ...t, badge: badgeOf(t.id) })))
@@ -813,8 +896,8 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
         <div class="ws-section-header-row">
           <div>
             <p class="ws-section-eyebrow">Listing Moderation</p>
-            <h2 class="ws-section-title">Listing Review Queue ({{ filteredModeration.length }})</h2>
-            <p class="ws-section-sub">Verify property legal compliance, titles, and agent submissions before publishing to Butuan buyers.</p>
+            <h2 class="ws-section-title">Listing Review Queue ({{ filteredModeration.length + ownerListingStore.items.length }})</h2>
+            <p class="ws-section-sub">Review owner advertising requests and agent listing submissions before properties are advertised.</p>
           </div>
           <div class="ws-filter-pills">
             <button
@@ -828,6 +911,74 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
           </div>
         </div>
 
+        <section style="margin-bottom:24px">
+          <div class="ws-section-header-row">
+            <div>
+              <p class="ws-section-eyebrow">Owner applications</p>
+              <h3 class="ws-card-title">Property advertising requests ({{ ownerListingStore.items.length }})</h3>
+              <p class="ws-section-sub">Contact the owner and verify their authority to advertise. Approval here does not publish the property.</p>
+            </div>
+          </div>
+          <div v-if="ownerListingStore.items.length" class="ws-cards-stack">
+            <article v-for="submission in ownerListingStore.items" :key="submission.id" class="ws-card ws-mod-card">
+              <div class="ws-mod-top">
+                <div>
+                  <span class="ws-badge ws-badge-navy">{{ submission.id }}</span>
+                  <span :class="['ws-badge', submission.status === 'Declined' ? 'ws-badge-outline' : ['Approved for agent follow-up', 'Published'].includes(submission.status) ? 'ws-badge-green' : submission.status === 'Pending review' ? 'ws-badge-orange' : 'ws-badge-blue']" style="margin-left:6px">{{ submission.status }}</span>
+                  <h3 style="font-size:18px;font-weight:700;color:var(--ink);margin-top:7px">{{ submission.propertyTitle }}</h3>
+                  <p style="color:var(--muted)">{{ submission.listingType }} · {{ submission.propertyType }} · {{ submission.location }}<template v-if="submission.address"> · {{ submission.address }}</template></p>
+                  <p style="color:var(--muted)">Owner: <b style="color:var(--navy)">{{ submission.ownerName }}</b> · <a :href="`mailto:${submission.ownerEmail}`">{{ submission.ownerEmail }}</a> · {{ submission.ownerPhone }}</p>
+                  <p v-if="submission.assignedAgent" style="color:var(--muted)">Assigned agent: <b style="color:var(--navy)">{{ submission.assignedAgent }}</b></p>
+                </div>
+                <div class="ws-mod-price">
+                  <b style="font-size:18px;color:var(--ink)">{{ peso(submission.askingPrice) }}<template v-if="submission.listingType === 'Rent'"> / mo</template></b>
+                  <small style="color:var(--muted)">Submitted {{ fmtDate(submission.submittedAt) }}</small>
+                </div>
+              </div>
+              <div class="ws-offer-details-box">
+                <span>{{ submission.bedrooms }} bed · {{ submission.bathrooms }} bath · {{ submission.floorArea }} sqm</span>
+                <p>{{ submission.description }}</p>
+                <p v-if="submission.adminNote"><b>Admin note:</b> {{ submission.adminNote }}</p>
+              </div>
+              <div v-if="submission.photos.length" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+                <img v-for="(photo, index) in submission.photos" :key="index" :src="photo" :alt="`${submission.propertyTitle} photo ${index + 1}`" style="width:160px;height:120px;object-fit:cover;border-radius:8px" />
+              </div>
+              <p v-else class="x-muted" style="margin-top:10px">No property photos attached.</p>
+              <div class="ws-form-grid" style="margin-top:12px">
+                <div class="form-row">
+                  <label :for="`owner-review-note-${submission.id}`">Note to owner (optional)</label>
+                  <input :id="`owner-review-note-${submission.id}`" v-model="ownerReviewNotes[submission.id]" class="input" placeholder="Next steps or information needed" />
+                </div>
+              </div>
+              <div v-if="submission.status === 'Approved for agent follow-up'" class="ws-form-grid" style="margin-top:12px">
+                <div class="form-row">
+                  <label :for="`owner-agent-${submission.id}`">Assign verified agent</label>
+                  <select :id="`owner-agent-${submission.id}`" v-model="ownerAgentAssignments[submission.id]" class="input">
+                    <option value="">Choose an agent</option>
+                    <option v-for="agent in assignableOwnerAgents" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
+                  </select>
+                </div>
+                <p v-if="!assignableOwnerAgents.length" class="x-muted">There are no verified agents available to assign.</p>
+              </div>
+              <div v-if="submission.status !== 'Published'" class="ws-mod-actions" style="margin-top:12px">
+                <button class="btn btn-ghost btn-sm" @click="reviewOwnerSubmission(submission.id, 'Contact owner')">Mark contacted</button>
+                <button v-if="submission.status !== 'Approved for agent follow-up'" class="btn btn-navy btn-sm" @click="reviewOwnerSubmission(submission.id, 'Approved for agent follow-up')">Approve for agent follow-up</button>
+                <button v-if="submission.status === 'Approved for agent follow-up'" class="btn btn-navy btn-sm" :disabled="!ownerAgentAssignments[submission.id] || !submission.photos.length" @click="publishOwnerSubmission(submission.id)">Assign &amp; publish</button>
+                <button class="btn btn-ghost btn-sm" @click="reviewOwnerSubmission(submission.id, 'Needs more info')">Request more info</button>
+                <button class="btn btn-soft btn-sm" @click="reviewOwnerSubmission(submission.id, 'Declined')">Decline</button>
+              </div>
+              <NuxtLink v-if="submission.publishedProperty" :to="`/property/${submission.publishedProperty.id}`" class="btn btn-ghost btn-sm" style="margin-top:10px">Open public listing</NuxtLink>
+            </article>
+          </div>
+          <p v-else class="x-empty">No owner advertising requests yet.</p>
+        </section>
+
+        <div class="ws-section-header-row">
+          <div>
+            <p class="ws-section-eyebrow">Agent listings</p>
+            <h3 class="ws-card-title">Agent listing submissions ({{ filteredModeration.length }})</h3>
+          </div>
+        </div>
         <div class="ws-cards-stack">
           <div v-for="l in filteredModeration" :key="l.id" class="ws-card ws-mod-card">
             <div class="ws-mod-top">

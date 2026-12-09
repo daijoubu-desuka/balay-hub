@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Role } from '~/stores/auth'
 import type { ClientRequest, RequestStatus } from '~/stores/requests'
+import type { ClientOffer } from '~/stores/offers'
 
 definePageMeta({ middleware: 'auth', ssr: false })
 useHead({ title: 'Agent Workspace | BahayHub Butuan' })
@@ -13,6 +14,7 @@ const pay = usePaymentStore()
 const creds = useCredentialStore()
 const msgStore = useMessageStore()
 const requestStore = useRequestStore()
+const offerStore = useOfferStore()
 
 // Guard agent workspace
 watch(() => auth.user, u => {
@@ -404,12 +406,24 @@ const offers = ref<PropertyOffer[]>([
     date: 'Oct 15, 2026'
   }
 ])
+const clientOffers = computed(() => offerStore.forAgent(auth.user?.name ?? ''))
+const counterDraft = reactive<Record<string, string>>({})
 
 function setOfferStatus(o: PropertyOffer, s: PropertyOffer['status']) {
   o.status = s
   if (s === 'Accepted') ui.toast(`Offer ${o.id} accepted! Contract stage initiated.`, 'success')
   else if (s === 'Declined') ui.toast(`Offer ${o.id} declined.`, 'info')
   else ui.toast(`Offer ${o.id} marked as ${s}.`, 'info')
+}
+function replyToClientOffer(id: string, status: 'Accepted' | 'Declined') {
+  offerStore.setStatus(id, status)
+  ui.toast(`Offer ${id} ${status.toLowerCase()}.`, status === 'Accepted' ? 'success' : 'info')
+}
+function counterClientOffer(offer: ClientOffer) {
+  const amount = Number(counterDraft[offer.id])
+  if (!(amount > 0)) { ui.toast('Enter a counteroffer greater than zero.', 'error'); return }
+  offerStore.counter(offer.id, amount)
+  ui.toast(`Counteroffer sent to ${offer.buyer}.`, 'success')
 }
 
 // 6. Agent Profile
@@ -889,6 +903,39 @@ function saveProfile() {
         </div>
 
         <div class="ws-cards-stack">
+          <div v-for="o in clientOffers" :key="o.id" class="ws-card ws-offer-card">
+            <div class="ws-offer-top">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px">
+                  <span class="ws-badge ws-badge-navy">{{ o.id }}</span>
+                  <span :class="['ws-badge', o.status === 'Accepted' ? 'ws-badge-green' : o.status === 'Countered' ? 'ws-badge-blue' : o.status === 'Declined' ? 'ws-badge-outline' : 'ws-badge-orange']">{{ o.status }}</span>
+                  <small style="color:var(--muted)">Submitted {{ fmtDate(o.submittedAt) }}</small>
+                </div>
+                <h3 style="font-size:17px;color:var(--ink);font-weight:700;margin-top:6px">{{ o.property }}</h3>
+                <p style="font-size:13px;color:var(--muted)">Buyer: <b style="color:var(--navy)">{{ o.buyer }}</b> · {{ o.buyerEmail }}</p>
+              </div>
+              <div class="ws-offer-pricing">
+                <small style="color:var(--muted);text-transform:uppercase;font-size:11px;font-weight:700">Client offer</small>
+                <div class="ws-offer-amt">{{ peso(o.offeredAmount) }}{{ o.listing === 'rent' ? '/ mo' : '' }}</div>
+                <span style="font-size:11.5px;color:var(--muted)">Asking: {{ peso(o.askingPrice) }}{{ o.listing === 'rent' ? '/ mo' : '' }}</span>
+              </div>
+            </div>
+            <div class="ws-offer-details-box">
+              <div v-if="o.listing === 'rent'" class="ws-offer-term"><span>Lease:</span><b>{{ o.leaseMonths }} months · {{ peso(o.offeredAmount * (o.leaseMonths || 0)) }} total rent</b></div>
+              <div v-if="o.listing === 'rent'" class="ws-offer-term"><span>Advance / deposit:</span><b>{{ o.advanceMonths }} / {{ o.securityMonths }} months</b></div>
+              <div v-if="o.moveInDate" class="ws-offer-term"><span>Move-in date:</span><b>{{ fmtDate(o.moveInDate) }}</b></div>
+              <div v-if="o.message" class="ws-offer-term"><span>Client note:</span><b>{{ o.message }}</b></div>
+              <div v-if="o.counterAmount" class="ws-offer-term"><span>Your counteroffer:</span><b>{{ peso(o.counterAmount) }}{{ o.listing === 'rent' ? '/ mo' : '' }}</b></div>
+            </div>
+            <div v-if="o.status === 'Pending' || o.status === 'Countered'" class="ws-offer-actions">
+              <button v-if="o.status === 'Pending'" class="btn btn-navy btn-sm" @click="replyToClientOffer(o.id, 'Accepted')">Accept</button>
+              <template v-if="o.status === 'Pending'">
+                <input v-model="counterDraft[o.id]" class="input" style="max-width:180px" type="number" min="1" :placeholder="o.listing === 'rent' ? 'Counter rent / month' : 'Counter price'" :aria-label="`Counteroffer for ${o.property}`" />
+                <button class="btn btn-ghost btn-sm" @click="counterClientOffer(o)">Send counteroffer</button>
+              </template>
+              <button class="btn btn-soft btn-sm" @click="replyToClientOffer(o.id, 'Declined')">Decline</button>
+            </div>
+          </div>
           <div v-for="o in offers" :key="o.id" class="ws-card ws-offer-card">
             <div class="ws-offer-top">
               <div>

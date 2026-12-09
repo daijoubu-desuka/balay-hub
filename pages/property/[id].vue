@@ -7,6 +7,7 @@ const router = useRouter()
 const store = usePropertyStore()
 const auth = useAuthStore()
 const ui = useUiStore()
+const idChecks = useIdCheckStore()
 await store.load()
 
 const p = computed(() => store.byId(String(route.params.id)))
@@ -25,6 +26,20 @@ const messageAgent = useMessageAgent()
 const creds = useCredentialStore()
 const agentVerified = computed(() => !!p.value && creds.isVerifiedName(p.value.agent.name))
 const saved = computed(() => !!p.value && store.saved.includes(p.value.id))
+const showOfferForm = ref(false)
+function startOffer() {
+  if (!auth.user || auth.user.role !== 'client') {
+    ui.toast('Sign in to a client account to make an offer.')
+    router.push({ path: '/login', query: { role: 'client', redirect: route.fullPath } })
+    return
+  }
+  if (!idChecks.isVerified(auth.user.id)) {
+    ui.toast('Submit a valid ID and wait for admin verification before making an offer.', 'error')
+    router.push('/account#idcheck')
+    return
+  }
+  showOfferForm.value = true
+}
 function toggleSave() {
   if (!p.value) return
   if (!auth.isLoggedIn) {
@@ -100,10 +115,21 @@ async function share() {
             </ClientOnly>
             <h2 style="font-size:19px;margin-bottom:14px">{{ p.cta === 'Join Waitlist' ? 'Join the waitlist' : 'Request a viewing' }}</h2>
             <InquiryForm :property-id="p.id" :title="p.title" />
+            <ClientOnly>
+              <button
+                v-if="p.status === 'available' && auth.user?.role !== 'agent' && auth.user?.role !== 'admin'"
+                class="btn btn-navy"
+                style="width:100%;justify-content:center;margin-top:12px"
+                @click="startOffer"
+              >
+                Make a {{ p.listing === 'rent' ? 'rental' : 'purchase' }} offer
+              </button>
+            </ClientOnly>
           </div>
           <div class="note-box"><Icon name="shield" /><div><b>Butuan City listings</b>Listing details only. Titles and contacts are not verified; agents with the PRC Verified badge had their license reviewed by an admin.</div></div>
         </aside>
       </div>
+      <OfferForm v-if="showOfferForm && p.status === 'available'" :property="p" @close="showOfferForm = false" />
     </template>
   </div>
 </template>

@@ -3,9 +3,20 @@ const props = defineProps<{ admin?: boolean; agents?: string[]; me: string }>()
 const emit = defineEmits<{ close: [] }>()
 const pay = usePaymentStore()
 const ui = useUiStore()
+const auth = useAuthStore()
+const propertyStore = usePropertyStore()
 
 const today = new Date().toISOString().slice(0, 10)
-const form = reactive({ type: 'Sale' as 'Sale' | 'Rent', clientName: '', propertyTitle: '', location: LOCATIONS[0], amount: '', monthlyRent: '', leaseMonths: '12', date: today, agent: props.agents?.[0] ?? props.me })
+const clientOptions = computed(() => auth.users.filter(u => u.role === 'client'))
+const propertyOptions = computed(() => [...new Map(propertyStore.items.map(p => [p.title, p])).values()])
+const form = reactive({ type: 'Sale' as 'Sale' | 'Rent', clientId: clientOptions.value[0]?.id ?? '', clientName: '', propertyTitle: '', location: LOCATIONS[0], amount: '', monthlyRent: '', leaseMonths: '12', date: today, agent: props.agents?.[0] ?? props.me })
+watch(() => form.clientId, id => {
+  form.clientName = clientOptions.value.find(u => u.id === id)?.name ?? ''
+}, { immediate: true })
+watch(() => form.propertyTitle, title => {
+  const property = propertyStore.items.find(p => p.title === title)
+  if (property) form.location = property.location
+})
 const touched = ref(false)
 const box = ref<HTMLElement | null>(null)
 const total = computed(() => form.type === 'Sale' ? Number(form.amount) || 0 : (Number(form.monthlyRent) || 0) * (Number(form.leaseMonths) || 0))
@@ -31,7 +42,7 @@ function submit() {
   const rent = form.type === 'Rent'
   pay.add({
     date: form.date, type: form.type, clientName: form.clientName.trim(), propertyTitle: form.propertyTitle.trim(), location: form.location,
-    agent: props.admin ? form.agent : props.me, amount: total.value, by: props.admin ? 'Admin' : props.me,
+    agent: props.admin ? form.agent : props.me, amount: total.value, clientId: form.clientId, by: props.admin ? 'Admin' : props.me,
     ...(rent ? { monthlyRent: Number(form.monthlyRent), leaseMonths: Number(form.leaseMonths) } : {})
   })
   ui.toast('Saved as Pending in this browser.', 'success')
@@ -67,11 +78,14 @@ const err = (k: string) => (touched.value ? errors.value[k] : '')
             <button type="button" :aria-pressed="form.type === 'Rent'" @click="form.type = 'Rent'">Rent</button>
           </div>
           <div class="ws-form-grid">
-            <div class="form-row"><label for="pm-client">Client name</label>
-              <input id="pm-client" v-model="form.clientName" class="input" :aria-invalid="!!err('clientName')" />
+            <div class="form-row"><label for="pm-client">Client account</label>
+              <select id="pm-client" v-model="form.clientId" class="input" :aria-invalid="!!err('clientName')">
+                <option v-for="client in clientOptions" :key="client.id" :value="client.id">{{ client.name }} - {{ client.email }}</option>
+              </select>
               <p v-if="err('clientName')" class="err" role="alert">{{ err('clientName') }}</p></div>
             <div class="form-row"><label for="pm-prop">Property</label>
-              <input id="pm-prop" v-model="form.propertyTitle" class="input" placeholder="e.g. House and Lot" :aria-invalid="!!err('propertyTitle')" />
+              <input id="pm-prop" v-model="form.propertyTitle" class="input" list="pm-properties" placeholder="Select or enter a property" :aria-invalid="!!err('propertyTitle')" />
+              <datalist id="pm-properties"><option v-for="property in propertyOptions" :key="property.id" :value="property.title" /></datalist>
               <p v-if="err('propertyTitle')" class="err" role="alert">{{ err('propertyTitle') }}</p></div>
             <div class="form-row"><label for="pm-loc">Location</label>
               <select id="pm-loc" v-model="form.location" class="input"><option v-for="l in LOCATIONS" :key="l">{{ l }}</option></select></div>
