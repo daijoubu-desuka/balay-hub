@@ -10,8 +10,10 @@ const USERS_KEY = 'bahayhub_users'
 // Demo accounts for the midterm (frontend only, no backend yet)
 const DEMO = [
   { id: 'u-client', name: 'Maria Santos', email: 'client@bahayhub.test', password: 'client123', role: 'client' as Role },
-  { id: 'u-agent', name: 'Rica Santos', email: 'agent@bahayhub.test', password: 'agent123', role: 'agent' as Role },
-  { id: 'u-admin', name: 'Andrea Villamor', email: 'admin@bahayhub.test', password: 'admin123', role: 'admin' as Role }
+  { id: 'seed-dan', name: 'Daniel Bantillo', email: 'daniel@bahayhub.test', password: 'daniel123', role: 'agent' as Role },
+  { id: 'seed-jm', name: 'John Mark Lugsanay', email: 'johnmark@bahayhub.test', password: 'johnmark123', role: 'agent' as Role },
+  { id: 'seed-ace', name: 'Ace Nathaniel Magbanua', email: 'ace@bahayhub.test', password: 'ace123', role: 'agent' as Role },
+  { id: 'u-admin', name: 'Anthony Adlawon', email: 'admin@bahayhub.test', password: 'admin123', role: 'admin' as Role }
 ]
 
 async function hash(email: string, password: string) {
@@ -40,6 +42,11 @@ export const useAuthStore = defineStore('auth', {
       try {
         const raw = localStorage.getItem(USERS_KEY)
         this.users = raw ? JSON.parse(raw) : []
+        this.users = this.users.filter(u =>
+          u.id !== 'u-agent'
+          && u.email !== 'agent@bahayhub.test'
+          && u.email !== 'rica@bahayhub.test'
+        )
         const seeded: StoredUser[] = []
         for (const d of DEMO) {
           const have = this.users.find(u => u.email === d.email)
@@ -86,7 +93,9 @@ export const useAuthStore = defineStore('auth', {
     },
     // Demo only: lets the admin preview what each role sees
     async switchDemoRole(role: Role) {
-      const u = this.users.find(x => x.email === `${role}@bahayhub.test`)
+      const u = this.users.find(x => role === 'agent'
+        ? x.email === 'daniel@bahayhub.test'
+        : x.email === `${role}@bahayhub.test`)
       if (u) this.setSession(u)
     },
     logout() {

@@ -1,10 +1,6 @@
-import { readFileSync } from 'node:fs'
-
 // Agent profile pages are client-rendered, so list them here to get a real page per agent on static hosting.
-// Names come from the listings plus the seeded PRC records (stores/credentials.ts).
 const slug = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-const listingAgents = (JSON.parse(readFileSync('public/data/properties.json', 'utf8')) as { agent: { name: string } }[]).map(p => p.agent.name)
-const agentRoutes = [...new Set([...listingAgents, 'Rica Santos', 'Leo Ocampo', 'Daniel Bantillo'])].map(n => `/agents/${slug(n)}`)
+const agentRoutes = ['Daniel Bantillo', 'John Mark Lugsanay', 'Ace Nathaniel Magbanua'].map(n => `/agents/${slug(n)}`)
 
 
 export default defineNuxtConfig({

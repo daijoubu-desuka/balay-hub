@@ -17,22 +17,26 @@ const propertyTypes = [
   {
     title: 'Shophouses & Retail', img: U('photo-1441986300917-64674bd600d8'), alt: 'Bright retail shop interior with merchandise on display',
     desc: 'Ground-floor retail units and shophouses along J.C. Aquino Ave, Montilla Blvd and Villanueva Street. Ideal for restaurants, boutiques and service businesses.',
-    features: ['High foot traffic', 'Flexible lease terms', 'Street-front exposure'], price: '₱15,000–₱60,000', unit: 'per month'
+    features: ['High foot traffic', 'Flexible lease terms', 'Street-front exposure'], price: '₱15,000–₱60,000', unit: 'per month',
+    query: 'Shophouse', mode: 'rent' as const
   },
   {
     title: 'Office Spaces', img: U('photo-1497366216548-37526070297c'), alt: 'Modern open-plan office with desks and large windows',
     desc: 'Professional office floors and executive suites in the central business district, on short- or long-term lease.',
-    features: ['CBD locations', 'Furnished options', 'Broadband-ready'], price: '₱8,000–₱35,000', unit: 'per month'
+    features: ['CBD locations', 'Furnished options', 'Broadband-ready'], price: '₱8,000–₱35,000', unit: 'per month',
+    query: 'Office Floor', mode: 'rent' as const
   },
   {
     title: 'Warehouses & Logistics', img: U('photo-1586528116311-ad8dd3c8310d'), alt: 'Warehouse aisle with tall stocked shelving',
     desc: 'Covered warehouses and open yards near the national highway and Bancasi Airport roads, suited to logistics and distribution.',
-    features: ['Loading bay access', 'Near the national highway', 'High ceiling clearance'], price: '₱20,000–₱80,000', unit: 'per month'
+    features: ['Loading bay access', 'Near the national highway', 'High ceiling clearance'], price: '₱20,000–₱80,000', unit: 'per month',
+    query: 'Warehouse', mode: 'sale' as const
   },
   {
     title: 'Commercial Lots', img: U('photo-1500382017468-9049fed747ef'), alt: 'Open land ready for development at golden hour',
     desc: 'Prime lots for sale along Butuan’s arterial roads, zoned for mixed-use, retail and light industrial development.',
-    features: ['Zoned for commercial use', 'Transferable title', 'Multiple lot sizes'], price: '₱5,000–₱25,000', unit: 'per sqm'
+    features: ['Zoned for commercial use', 'Transferable title', 'Multiple lot sizes'], price: '₱5,000–₱25,000', unit: 'per sqm',
+    query: 'Lot', mode: 'sale' as const
   }
 ]
 
@@ -57,8 +61,10 @@ const stats = [
   { v: String(corridors.length), l: 'Key business corridors' }
 ]
 
-function browseCommercial() { router.push('/browse') }
-function browseType(title: string) { router.push({ path: '/browse', query: { q: title.split(' ')[0] } }) }
+function browseCommercial() { router.push({ path: '/browse', query: { type: 'commercial' } }) }
+function browseType(type: (typeof propertyTypes)[number]) {
+  router.push({ path: '/browse', query: { type: 'commercial', mode: type.mode, q: type.query } })
+}
 </script>
 
 <template>
@@ -101,7 +107,7 @@ function browseType(title: string) { router.push({ path: '/browse', query: { q: 
               <ul class="ph-feats"><li v-for="f in t.features" :key="f"><Icon name="check" />{{ f }}</li></ul>
               <div class="ph-foot">
                 <span class="ph-price"><small>Typical range</small>{{ t.price }} <span class="x-muted">{{ t.unit }}</span></span>
-                <button class="btn btn-navy btn-sm" @click="browseType(t.title)">Browse →</button>
+                <button class="btn btn-navy btn-sm" @click="browseType(t)">Browse →</button>
               </div>
             </div>
           </article>

@@ -7,8 +7,12 @@ useHead({
 })
 
 const store = usePropertyStore()
-// same key as PropertyBrowser, so the data is fetched once and the hero numbers render on the server too
-await useAsyncData('properties', async () => { await store.load(); return true })
+const route = useRoute()
+await store.load()
+const preset = computed(() => ({
+  mode: route.query.mode === 'rent' ? 'rent' as const : 'sale' as const,
+  type: route.query.type === 'commercial' ? 'commercial' : 'all'
+}))
 const U = (id: string, w = 900) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&q=80`
 const heroImage = U('photo-1512917774080-9991f1c4c750', 1920)
 const heroSrcset = unsplashSrcset(heroImage, [640, 960, 1280, 1920])
@@ -58,7 +62,7 @@ function pickArea(name: string) {
     </section>
 
     <div class="pb-overlap">
-      <PropertyBrowser :preset="{ mode: 'sale' }" :hide-toggle="true" />
+      <PropertyBrowser :preset="preset" :hide-toggle="true" />
     </div>
 
     <section class="ph-section tint">

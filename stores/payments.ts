@@ -11,14 +11,14 @@ const P = (n: number, date: string, type: 'Sale' | 'Rent', clientName: string, p
   ({ id: 'PAY-' + String(n).padStart(4, '0'), date, type, clientName, propertyTitle, location, agent, amount, commission: commissionOf(amount), status, ...(rent ? { monthlyRent: rent[0], leaseMonths: rent[1] } : {}) })
 
 const seed = (): Payment[] => [
-  P(10, '2026-11-11', 'Rent', 'R. Villanueva', 'Condo Suite', 'J.C. Aquino Ave', 528000, 'Pending', 'Leo Ocampo', [22000, 24]),
-  P(9, '2026-11-09', 'Rent', 'C. Magallanes', 'Apartment', 'Libertad', 180000, 'Paid', 'Rica Santos', [15000, 12]),
-  P(8, '2026-11-10', 'Sale', 'M. Dela Cruz', 'House and Lot', 'Villa Kananga', 6400000, 'Paid', 'Rica Santos'),
-  P(7, '2026-11-08', 'Sale', 'A. Quimpo', 'Condo Suite', 'J.C. Aquino Ave', 3850000, 'Paid', 'Leo Ocampo'),
-  P(6, '2026-11-06', 'Sale', 'J. Tan', 'Townhouse', 'Baan Riverside', 5200000, 'Pending', 'Rica Santos'),
-  P(5, '2026-11-04', 'Sale', 'Pelayo Trading', 'Commercial', 'Bancasi', 12500000, 'Paid', 'Jon Pelayo'),
-  P(4, '2026-11-02', 'Sale', 'S. Bacalso', 'Lot', 'Ampayon', 1900000, 'Refunded', 'Leo Ocampo'),
-  P(3, '2026-10-30', 'Sale', 'K. Uy', 'House and Lot', 'Libertad', 4750000, 'Paid', 'Rica Santos')
+  P(10, '2026-11-11', 'Rent', 'R. Villanueva', 'Condo Suite', 'J.C. Aquino Ave', 528000, 'Pending', 'Ace Nathaniel Magbanua', [22000, 24]),
+  P(9, '2026-11-09', 'Rent', 'C. Magallanes', 'Apartment', 'Libertad', 180000, 'Paid', 'Daniel Bantillo', [15000, 12]),
+  P(8, '2026-11-10', 'Sale', 'M. Dela Cruz', 'House and Lot', 'Villa Kananga', 6400000, 'Paid', 'John Mark Lugsanay'),
+  P(7, '2026-11-08', 'Sale', 'A. Quimpo', 'Condo Suite', 'J.C. Aquino Ave', 3850000, 'Paid', 'Ace Nathaniel Magbanua'),
+  P(6, '2026-11-06', 'Sale', 'J. Tan', 'Townhouse', 'Baan Riverside', 5200000, 'Pending', 'Daniel Bantillo'),
+  P(5, '2026-11-04', 'Sale', 'Pelayo Trading', 'Commercial', 'Bancasi', 12500000, 'Paid', 'John Mark Lugsanay'),
+  P(4, '2026-11-02', 'Sale', 'S. Bacalso', 'Lot', 'Ampayon', 1900000, 'Refunded', 'Ace Nathaniel Magbanua'),
+  P(3, '2026-10-30', 'Sale', 'K. Uy', 'House and Lot', 'Libertad', 4750000, 'Paid', 'Daniel Bantillo')
 ]
 
 export const usePaymentStore = defineStore('payments', {

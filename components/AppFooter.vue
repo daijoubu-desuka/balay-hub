@@ -1,7 +1,10 @@
 <script setup lang="ts">
 const auth = useAuthStore()
 const route = useRoute()
-const isWorkspaceRole = computed(() => auth.user?.role === 'agent' || auth.user?.role === 'admin')
+const authReady = ref(false)
+const isWorkspaceRole = computed(() => authReady.value && (auth.user?.role === 'agent' || auth.user?.role === 'admin'))
+
+onMounted(() => { authReady.value = true })
 
 function isCurrentExplorePage(path: string, query?: string) {
   return route.path === path && (query === undefined || route.query.q === query)

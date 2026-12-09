@@ -137,6 +137,28 @@ ul { margin: 0; padding: 0; list-style: none; }
 .drawer .workspace-nav-link.workspace-nav-active { background: var(--chip); color: var(--navy); font-weight: 800; }
 .workspace-nav-badge { display: inline-grid; min-width: 20px; height: 20px; padding: 0 6px; place-items: center; border-radius: 999px; background: var(--orange); color: #fff; font-size: 11px; font-weight: 800; }
 .workspace-nav-active .workspace-nav-badge { background: var(--navy); color: #fff; }
+.drawer-workspace { color: #fff; background: linear-gradient(180deg, #0b2a4a 0%, #09233f 100%); }
+.drawer-workspace .d-top { padding-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,.12); }
+.drawer-workspace .d-top .icon-btn { color: #fff; background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.14); }
+.drawer-workspace-location { display: flex; align-items: center; gap: 8px; padding: 9px 10px; color: rgba(255,255,255,.8); background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); border-radius: 9px; font-size: 12px; }
+.drawer-workspace-location .icon { width: 15px; height: 15px; color: #f0a343; }
+.drawer-workspace-group { display: grid; gap: 3px; }
+.drawer-workspace .drawer-section-title { margin: 6px 8px 4px; color: rgba(255,255,255,.45); font-size: 9px; letter-spacing: .14em; }
+.drawer-workspace .workspace-nav-link { display: grid; grid-template-columns: 17px minmax(0, 1fr) auto; justify-content: initial; gap: 10px; min-height: 36px; padding: 0 9px; border-radius: 7px; color: rgba(255,255,255,.76); background: transparent; font-size: 12px; }
+.drawer-workspace .workspace-nav-link > .icon { width: 15px; height: 15px; }
+.drawer-workspace .workspace-nav-link:hover { color: #fff; background: rgba(255,255,255,.09); }
+.drawer-workspace .workspace-nav-link.router-link-exact-active:not(.workspace-nav-active) { color: rgba(255,255,255,.76); background: transparent; }
+.drawer-workspace .workspace-nav-link.workspace-nav-active { color: #fff; background: rgba(255,255,255,.1); box-shadow: inset 3px 0 0 #e8601c; font-weight: 700; }
+.drawer-workspace .workspace-nav-link.workspace-nav-active > .icon { color: #ffae79; }
+.drawer-workspace .workspace-nav-link:focus-visible,
+.drawer-workspace .d-btn:focus-visible { outline: 2px solid #ffae79; outline-offset: 2px; }
+.drawer-workspace .workspace-nav-badge,
+.drawer-workspace .workspace-nav-active .workspace-nav-badge { min-width: 17px; height: 17px; padding: 0 5px; background: #b5400f; color: #fff; font-size: 10px; }
+.drawer-workspace > hr { border-top-color: rgba(255,255,255,.14) !important; }
+.drawer-workspace .menu-head { color: rgba(255,255,255,.6) !important; }
+.drawer-workspace .menu-head b { color: #fff !important; }
+.drawer-workspace .d-btn { border: 1px solid rgba(255,255,255,.16); color: #fff; background: rgba(255,255,255,.07); cursor: pointer; }
+.drawer-workspace .d-btn:hover { background: rgba(255,255,255,.12); }
 .fade-enter-active, .fade-leave-active { transition: opacity .28s var(--ease); }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
 .slide-enter-active, .slide-leave-active { transition: transform .32s var(--ease); }
@@ -1633,4 +1655,207 @@ a.ws-stat { color: inherit; text-decoration: none; display: block; }
   .ws-page .ws-stat {
     padding: 16px 18px;
   }
+}
+
+/* Compact overview styling for the agent and admin workspaces. */
+.x-dashboard { gap: 18px; }
+.x-dashboard-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 2px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.x-dashboard-heading h2 {
+  margin: 0 0 5px;
+  color: var(--ink);
+  font: 750 clamp(22px, 2.4vw, 30px)/1.15 var(--font-body);
+  letter-spacing: -.035em;
+}
+.x-dashboard-heading .ws-section-sub { margin: 0; text-align: left; }
+.x-dashboard .ws-stats { gap: 12px; }
+.x-dashboard .ws-stat {
+  position: relative;
+  overflow: hidden;
+  padding: 18px 20px;
+  border-radius: 15px;
+  box-shadow: 0 2px 8px rgba(11, 42, 74, .045);
+}
+.x-dashboard .ws-stat-val {
+  font: 750 clamp(24px, 2.4vw, 31px)/1.1 var(--font-body);
+  letter-spacing: -.035em;
+}
+.x-dashboard .ws-card {
+  border-radius: 16px;
+  box-shadow: 0 2px 8px rgba(11, 42, 74, .045);
+}
+.x-dashboard .x-attn { border-radius: 16px; }
+.x-dashboard .x-attn-item { min-height: 66px; }
+@media (max-width: 680px) {
+  .x-dashboard { gap: 14px; }
+  .x-dashboard-heading { align-items: stretch; flex-direction: column; gap: 12px; padding-bottom: 12px; }
+  .x-dashboard-heading > .btn { align-self: flex-start; }
+  .x-dashboard .ws-stat { padding: 14px; }
+}
+
+/* Desktop workspace shell: persistent role navigation and a compact dashboard header. */
+.ws-page.ws-app-layout {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  min-height: calc(100vh - var(--header-h));
+  background: #f7f5f0;
+}
+.ws-main { min-width: 0; }
+.ws-page .ws-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 18px 0;
+  color: var(--ink);
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+.ws-page .ws-hero-brandmark {
+  position: absolute;
+  z-index: 0;
+  top: 50%;
+  right: 34px;
+  opacity: .64;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.ws-page.ws-agent-layout .ws-hero-brandmark { opacity: .24; }
+.ws-page .ws-hero-in { position: relative; z-index: 1; }
+.ws-page .ws-hero .wrap,
+.ws-page .ws-body {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+}
+.ws-page .ws-hero .wrap { padding-inline: 28px; }
+.ws-page .ws-hero-in { align-items: center; gap: 18px; }
+.ws-page .ws-eyebrow { margin-bottom: 5px; color: var(--muted); font-size: 10px; }
+.ws-page .ws-title,
+.ws-page .ws-title-lg { margin-bottom: 4px; color: var(--ink); font-size: clamp(20px, 2vw, 26px); }
+.ws-page .ws-sub { margin-bottom: 0; color: var(--muted); font-size: 12px; }
+.ws-page .ws-notice { display: none; }
+.ws-page .ws-hero-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: none;
+  min-width: 0;
+  padding: 0;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  text-align: right;
+  backdrop-filter: none;
+}
+.ws-page .ws-signed-label { margin: 0 0 3px; color: var(--muted); font-size: 9px; }
+.ws-page .ws-signed-email { margin: 0; color: var(--ink); font-size: 12px; }
+.ws-page .ws-signed-note { margin: 2px 0 0; color: var(--muted); font-size: 11px; }
+.ws-page .ws-hero-actions { margin: 0; justify-content: flex-end; }
+.ws-page .ws-signout { min-height: 34px; height: 34px; color: var(--ink) !important; }
+.ws-page .ws-signout span { min-height: 30px; padding-inline: 10px; color: var(--ink); background: #fff; border-color: var(--line); font-size: 11px; }
+.ws-page .ws-tabs-bar { display: none; }
+.ws-page .ws-body { padding: 22px 28px 40px; gap: 18px; }
+.ws-page .x-dashboard { gap: 16px; }
+.ws-page .ws-card,
+.ws-page .ws-stat { background-color: #fff; }
+.ws-page .x-dashboard .ws-stat { border-top: 2px solid rgba(181, 64, 15, .2); }
+.ws-page .x-dashboard .x-attn-item:not(.urgent) { background: #faf8f3; }
+.ws-page .x-dashboard .x-attn-item:hover { border-color: var(--orange); }
+@media (max-width: 960px) {
+  .ws-page.ws-app-layout { display: block; }
+  .ws-page .ws-tabs-bar { display: block; }
+  .ws-page .ws-tabs-bar .wrap { max-width: none; padding-inline: 20px; }
+  .ws-page .ws-body { padding-inline: 20px; }
+}
+@media (min-width: 681px) and (max-width: 1200px) {
+  .ws-page .x-dashboard .ws-stat-val {
+    font-size: clamp(16px, 1.8vw, 22px);
+    white-space: nowrap;
+  }
+}
+@media (max-width: 680px) {
+  .ws-page .ws-hero { padding: 18px 0; }
+  .ws-page .ws-hero .wrap { padding-inline: 20px; }
+  .ws-page .ws-hero-card { display: none; }
+  .ws-page .ws-hero-brandmark { top: auto; right: 16px; bottom: 10px; opacity: .64; transform: scale(.8); transform-origin: right bottom; }
+  .ws-page.ws-agent-layout .ws-hero-brandmark { opacity: .64; }
+  .ws-page .ws-body { padding: 16px 16px 30px; }
+}
+
+@media (min-width: 961px) {
+  body { font-size: 16px; }
+  .eyebrow { font-size: 13px; }
+  .btn-lg { font-size: 16px; }
+  .btn-sm { min-height: 36px; font-size: 14px; }
+  .loc-pill { font-size: 14px; }
+  .nav a { font-size: 15px; }
+  .acct-txt b { font-size: 15px; }
+  .acct-txt small { font-size: 12px; }
+  .menu a, .menu button { font-size: 15px; }
+  .menu .menu-head { font-size: 14px; }
+  .menu .menu-head b { font-size: 16px; }
+
+  .ws-page .ws-hero-in { align-items: center; gap: 20px; }
+  .ws-page .ws-hero-left { flex: 1 1 400px; min-width: 320px; }
+  .ws-page .ws-hero-brandmark { display: none; }
+  .ws-page .ws-title,
+  .ws-page .ws-title-lg { font-size: clamp(26px, 2.25vw, 34px); }
+  .ws-page .ws-eyebrow { font-size: 12px; }
+  .ws-page .ws-sub { font-size: 15px; }
+  .ws-page .ws-hero-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    flex: 0 1 440px;
+    gap: 10px 16px;
+    width: 100%;
+    max-width: 440px;
+    min-width: 320px;
+    padding: 14px 16px;
+    background: #f7f5f0;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: 0 2px 8px rgba(11, 42, 74, .045);
+    text-align: left;
+  }
+  .ws-page .ws-hero-identity { display: grid; gap: 2px; min-width: 0; }
+  .ws-page .ws-signed-label { margin: 0 0 2px; font-size: 12px; }
+  .ws-page .ws-signed-email { font-size: 15px; overflow-wrap: anywhere; }
+  .ws-page .ws-signed-note { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+  .ws-page .ws-hero-actions { justify-content: flex-end; }
+  .ws-page .ws-signout { min-height: 38px; height: 38px; }
+  .ws-page .ws-signout span { min-height: 36px; font-size: 13px; }
+
+  .ws-page .ws-section-eyebrow,
+  .ws-page .ws-card-eyebrow { font-size: 12px; }
+  .ws-page .ws-section-title { font-size: 26px; }
+  .ws-page .ws-section-sub,
+  .ws-page .ws-card-sub { font-size: 15px; }
+  .ws-page .ws-link-btn { font-size: 15px; }
+  .ws-page .ws-stat-label { max-width: 140px; font-size: 14px; }
+  .ws-page .ws-stat-sub { font-size: 13px; }
+  .ws-page .x-dashboard .ws-stat-val { font-size: clamp(24px, 2vw, 32px); }
+  .ws-page .ws-card-title { font-size: 20px; }
+  .ws-page .ws-appt-info b { font-size: 16px; }
+  .ws-page .ws-appt-info p { font-size: 14px; }
+  .ws-page .ws-appt-month { font-size: 12px; }
+  .ws-page .ws-action-btn { font-size: 14px; }
+  .ws-page .ws-badge { font-size: 13px; }
+  .ws-page .ws-req-contact-info { font-size: 14px; }
+  .ws-page .x-attn-item b { font-size: 22px; }
+  .ws-page .x-attn-item > span:last-child { font-size: 14px; }
+  .ws-page .x-mini-row { font-size: 15px; }
+  .ws-page .x-mini-row small { font-size: 13px; }
+}
+
+@media (min-width: 961px) and (max-width: 1180px) {
+  .ws-page .ws-hero-card { grid-template-columns: minmax(0, 1fr); }
+  .ws-page .ws-hero-actions { justify-content: flex-start; }
 }

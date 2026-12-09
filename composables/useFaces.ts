@@ -1,8 +1,11 @@
 // Demo faces for seeded accounts (stock portraits). Real uploads replace them.
 const P = (g: 'men' | 'women', n: number) => `https://randomuser.me/api/portraits/${g}/${n}.jpg`
 export const DEMO_FACES: Record<string, string> = {
-  'u-client': P('men', 52), 'u-agent': P('women', 44), 'u-admin': P('women', 12),
-  'seed-leo': P('men', 32), 'seed-jon': P('men', 75), 'seed-dan': P('men', 46), 'seed-carlo': P('men', 22)
+  'u-client': P('men', 52),
+  'seed-dan': P('men', 46),
+  'seed-jm': P('men', 32),
+  'seed-ace': P('men', 22),
+  'u-admin': P('men', 12)
 }
 
 // Face for any user id: their profile photo, else an agent's 2x2 photo, else the demo portrait, else '' (initials)

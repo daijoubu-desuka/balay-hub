@@ -23,7 +23,7 @@ const errors = computed(() => ({
 }))
 const demo: Record<Role, [string, string]> = {
   client: ['client@bahayhub.test', 'client123'],
-  agent: ['agent@bahayhub.test', 'agent123'],
+  agent: ['daniel@bahayhub.test', 'daniel123'],
   admin: ['admin@bahayhub.test', 'admin123']
 }
 
@@ -102,6 +102,12 @@ async function submit() {
       <div class="cred">
         <b>{{ cap(role) }} sign-in credentials (demo)</b>
         {{ demo[role][0] }} / {{ demo[role][1] }} · <button type="button" @click="fill">Autofill</button>
+        <template v-if="role === 'agent'">
+          <div style="display:grid;gap:3px;margin-top:7px">
+            <span>John Mark Lugsanay: johnmark@bahayhub.test / johnmark123</span>
+            <span>Ace Nathaniel Magbanua: ace@bahayhub.test / ace123</span>
+          </div>
+        </template>
       </div>
 
       <div class="row-between">

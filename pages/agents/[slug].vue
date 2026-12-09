@@ -3,7 +3,7 @@ import { unsplashSrcset } from '~/utils/unsplash'
 
 const route = useRoute()
 const store = usePropertyStore()
-await useAsyncData('properties', async () => { await store.load(); return true })
+await store.load()
 
 const auth = useAuthStore()
 const ids = useIdCheckStore()

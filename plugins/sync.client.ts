@@ -12,7 +12,8 @@ export default defineNuxtPlugin(() => {
     ['bahayhub_idchecks', useIdCheckStore(), ['items']],
     ['bahayhub_profiles', useProfileStore(), ['items']],
     ['bahayhub_reviews', useReviewStore(), ['items']],
-    ['bahayhub_messages', useMessageStore(), ['threads']]
+    ['bahayhub_messages', useMessageStore(), ['threads']],
+    ['bahayhub_requests', useRequestStore(), ['items']]
   ]
   // seeds added in newer versions must also reach browsers that already saved older data
   const credSeed = useCredentialStore().items.map(c => ({ ...c }))

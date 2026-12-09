@@ -1,21 +1,24 @@
 <script setup lang="ts">
+import { getWorkspaceNavGroups, workspaceTabIcons } from '~/utils/workspace-navigation'
+
 const auth = useAuthStore()
 const props = usePropertyStore()
 const ui = useUiStore()
-const router = useRouter()
 const route = useRoute()
 
 const menuOpen = ref(false)
 const scrolled = ref(false)
 const root = ref<HTMLElement | null>(null)
+const authReady = ref(false)
 
 const msgs = useMessageStore()
 const face = useFace()
 const unreadMsgs = computed(() => msgs.unread(auth.user))
 const msgLink = computed(() => (auth.user?.role === 'client' ? '/messages' : `/${auth.user?.role}?tab=messages`))
 const isWorkspaceRole = computed(() => auth.user?.role === 'agent' || auth.user?.role === 'admin')
-const brandTo = computed(() => auth.user?.role === 'agent' ? '/agent' : auth.user?.role === 'admin' ? '/admin' : '/')
-const brandLabel = computed(() => isWorkspaceRole.value ? 'BahayHub workspace' : 'BahayHub home')
+const workspaceRole = computed(() => auth.user?.role === 'agent' || auth.user?.role === 'admin' ? auth.user.role : null)
+const brandTo = computed(() => !authReady.value ? '/' : auth.user?.role === 'agent' ? '/agent' : auth.user?.role === 'admin' ? '/admin' : '/')
+const brandLabel = computed(() => authReady.value && isWorkspaceRole.value ? 'BahayHub workspace' : 'BahayHub home')
 
 const links = [
   { to: '/', label: 'Home' },
@@ -32,6 +35,7 @@ const workspaceLinks = computed(() => [
     : { to: '/admin', label: 'Admin Workspace' }
 ])
 const currentWorkspaceTabs = computed(() => route.path === brandTo.value ? ui.workspaceTabs : [])
+const currentWorkspaceGroups = computed(() => workspaceRole.value ? getWorkspaceNavGroups(workspaceRole.value, currentWorkspaceTabs.value) : [])
 
 function onScroll() { scrolled.value = window.scrollY > 8 }
 function onDoc(e: MouseEvent) {
@@ -43,6 +47,7 @@ function onDrawerClick(e: MouseEvent) {
 function onKey(e: KeyboardEvent) { if (e.key === 'Escape') { menuOpen.value = false; ui.mobileNav = false } }
 
 onMounted(() => {
+  authReady.value = true
   window.addEventListener('scroll', onScroll, { passive: true })
   document.addEventListener('click', onDoc)
   document.addEventListener('keydown', onKey)
@@ -60,11 +65,9 @@ watch(() => route.fullPath, () => { menuOpen.value = false; ui.mobileNav = false
 watch(() => ui.mobileNav, v => { if (import.meta.client) document.body.style.overflow = v ? 'hidden' : '' })
 
 function logout() {
-  auth.logout()
   menuOpen.value = false
   ui.mobileNav = false
-  ui.toast('You have been logged out.', 'success')
-  router.push('/login')
+  ui.logoutConfirm = true
 }
 </script>
 
@@ -109,10 +112,10 @@ function logout() {
               <div v-if="menuOpen" class="menu" role="menu">
                 <template v-if="auth.user">
                   <div class="menu-head"><b>{{ auth.user.name }}</b>{{ auth.user.email }}</div>
-                  <hr />
+                  <hr v-if="!isWorkspaceRole" />
                   <NuxtLink v-if="!isWorkspaceRole" to="/account" role="menuitem"><Icon name="user" /> My account</NuxtLink>
                   <NuxtLink v-if="!isWorkspaceRole" to="/account#saved" role="menuitem"><Icon name="heart" /> Saved homes</NuxtLink>
-                  <NuxtLink :to="msgLink" role="menuitem"><Icon name="mail" /> Messages<span v-if="unreadMsgs" class="ws-tab-badge" style="margin-left:auto">{{ unreadMsgs }}</span></NuxtLink>
+                  <NuxtLink v-if="!isWorkspaceRole" :to="msgLink" role="menuitem"><Icon name="mail" /> Messages<span v-if="unreadMsgs" class="ws-tab-badge" style="margin-left:auto">{{ unreadMsgs }}</span></NuxtLink>
                   <hr />
                   <button role="menuitem" @click="logout"><Icon name="logout" /> Log out</button>
                 </template>
@@ -133,9 +136,9 @@ function logout() {
     <Teleport to="body">
       <Transition name="fade"><div v-if="ui.mobileNav" class="drawer-mask" @click="ui.mobileNav = false" /></Transition>
       <Transition name="slide">
-        <aside v-if="ui.mobileNav" id="site-navigation-drawer" class="drawer" aria-label="Menu" @click="onDrawerClick">
+        <aside v-if="ui.mobileNav" id="site-navigation-drawer" class="drawer" :class="{ 'drawer-workspace': isWorkspaceRole }" aria-label="Menu" @click="onDrawerClick">
           <div class="d-top">
-            <Logo :size="26" />
+            <Logo :size="26" :light="isWorkspaceRole" />
             <button class="icon-btn" aria-label="Close menu" @click="ui.mobileNav = false"><Icon name="close" /></button>
           </div>
           <template v-if="!isWorkspaceRole">
@@ -143,18 +146,22 @@ function logout() {
           </template>
           <template v-else>
             <template v-if="currentWorkspaceTabs.length">
-              <p class="drawer-section-title">{{ auth.user?.role }} workspace</p>
-              <NuxtLink
-                v-for="tab in currentWorkspaceTabs"
-                :key="tab.id"
-                class="workspace-nav-link"
-                :class="{ 'workspace-nav-active': tab.id === ui.workspaceActiveTab }"
-                :to="{ path: brandTo, query: { tab: tab.id } }"
-                :aria-current="tab.id === ui.workspaceActiveTab ? 'page' : undefined"
-              >
-                <span>{{ tab.label }}</span>
-                <span v-if="tab.badge" class="workspace-nav-badge">{{ tab.badge }}</span>
-              </NuxtLink>
+              <div class="drawer-workspace-location"><Icon name="pin" /> Butuan City</div>
+              <section v-for="group in currentWorkspaceGroups" :key="group.label" class="drawer-workspace-group">
+                <p class="drawer-section-title">{{ group.label }}</p>
+                <NuxtLink
+                  v-for="tab in group.tabs"
+                  :key="tab.id"
+                  class="workspace-nav-link"
+                  :class="{ 'workspace-nav-active': tab.id === ui.workspaceActiveTab }"
+                  :to="{ path: brandTo, query: { tab: tab.id } }"
+                  :aria-current="tab.id === ui.workspaceActiveTab ? 'page' : undefined"
+                >
+                  <Icon :name="workspaceTabIcons[tab.id] || 'grid'" />
+                  <span>{{ tab.label }}</span>
+                  <span v-if="tab.badge" class="workspace-nav-badge">{{ tab.badge }}</span>
+                </NuxtLink>
+              </section>
             </template>
             <NuxtLink v-else v-for="l in workspaceLinks" :key="l.to" :to="l.to">{{ l.label }}</NuxtLink>
           </template>

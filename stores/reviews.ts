@@ -9,16 +9,12 @@ const R = (id: string, agent: string, author: string, rating: number, date: stri
 export const useReviewStore = defineStore('reviews', {
   state: () => ({
     items: [
-      R('r1', 'Rica Santos', 'Marites D.', 5, '2026-11-02', 'Bought a house and lot', 'Rica walked us through every document for our Villa Kananga house. She answered messages even late at night and got the Pag-IBIG papers moving fast.'),
-      R('r2', 'Rica Santos', 'Joel P.', 5, '2026-10-21', 'Rented an apartment', 'Very honest about the unit. She told us upfront about the water pressure and had the owner fix it before we moved in.'),
-      R('r3', 'Rica Santos', 'Liza M.', 4, '2026-09-30', 'Viewing only', 'Professional and on time for the viewing. Would have liked a few more options in our budget, but no pressure at all.'),
-      R('r4', 'Anthony Adlawon', 'Ramon T.', 5, '2026-11-05', 'Bought a condo', 'Knows Libertad and Baan Riverside very well. Compared three units for us side by side and negotiated the HOA dues down.'),
-      R('r5', 'Anthony Adlawon', 'Grace A.', 5, '2026-10-15', 'Bought a house and lot', 'Smooth from reservation to turnover. Clear explanations of the contract to sell, which really helped as first-time buyers.'),
-      R('r6', 'Anthony Adlawon', 'Dennis O.', 4, '2026-09-12', 'Viewing only', 'Quick to schedule viewings and very patient with our questions.'),
+      R('r1', 'Daniel Bantillo', 'Marites D.', 5, '2026-11-02', 'Bought a house and lot', 'Daniel walked us through every document for our Villa Kananga house. He answered messages quickly and kept the Pag-IBIG papers moving.'),
+      R('r2', 'Daniel Bantillo', 'Joel P.', 5, '2026-10-21', 'Rented an apartment', 'Very honest about the unit. Daniel told us upfront about the water pressure and had the owner check it before we moved in.'),
+      R('r3', 'Daniel Bantillo', 'Liza M.', 4, '2026-09-30', 'Viewing only', 'Professional and on time for the viewing. Patient and clear about every detail.'),
       R('r7', 'Ace Nathaniel Magbanua', 'Kristine L.', 5, '2026-10-28', 'Leased an office', 'Found us an office on J.C. Aquino within a week. He handled the lease terms with the owner and explained the permits we needed.'),
       R('r8', 'Ace Nathaniel Magbanua', 'Paolo S.', 4, '2026-09-18', 'Rented a warehouse', 'Good knowledge of Bancasi and the airport area. Responsive on messages.'),
       R('r9', 'John Mark Lugsanay', 'Annie B.', 5, '2026-10-09', 'Bought a lot', 'Very helpful for our lot in Ampayon. He even went with us to check the boundaries and the title at the Registry of Deeds.'),
-      R('r10', 'Leo Ocampo', 'Mark V.', 4, '2026-10-02', 'Bought a condo', 'Straightforward and quick. The condo on J.C. Aquino was exactly as described.'),
       R('r11', 'Daniel Bantillo', 'Cherry N.', 5, '2026-08-25', 'Viewing only', 'Showed us around Baan Riverside and explained the flood history of each street. Very trustworthy.')
     ] as Review[]
   }),

@@ -7,7 +7,7 @@ const router = useRouter()
 const store = usePropertyStore()
 const auth = useAuthStore()
 const ui = useUiStore()
-await useAsyncData('properties', async () => { await store.load(); return true })
+await store.load()
 
 const p = computed(() => store.byId(String(route.params.id)))
 const active = ref(0)

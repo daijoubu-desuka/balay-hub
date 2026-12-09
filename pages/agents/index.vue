@@ -7,13 +7,13 @@ useHead({
 })
 
 const store = usePropertyStore()
-await useAsyncData('properties', async () => { await store.load(); return true })
+await store.load()
 const agents = useAgents()
 const face = useFace()
 const heroImage = 'https://images.unsplash.com/photo-1479839672679-a46483c0e7c8?auto=format&fit=crop&w=1920&q=80'
 const heroSrcset = unsplashSrcset(heroImage, [640, 960, 1280, 1920])
 
-const directoryAgentNames = new Set(['Anthony Adlawon', 'John Mark Lugsanay', 'Daniel Bantillo'])
+const directoryAgentNames = new Set(['Daniel Bantillo', 'John Mark Lugsanay', 'Ace Nathaniel Magbanua'])
 const shown = computed(() => {
   return agents.value
     .filter(a => a.verified && directoryAgentNames.has(a.name))

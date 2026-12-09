@@ -108,7 +108,7 @@ export const usePropertyStore = defineStore('properties', {
   },
   actions: {
     async load() {
-      if (this.loaded || this.loading) return
+      if ((this.loaded && this.items.length) || this.loading) return
       this.loading = true
       this.error = ''
       try {
@@ -160,9 +160,11 @@ export const usePropertyStore = defineStore('properties', {
       localStorage.setItem(SAVED_KEY, JSON.stringify(this.saved))
       return this.saved.includes(id)
     },
-    addInquiry(i: Omit<Inquiry, 'id' | 'sent'>) {
-      this.inquiries.unshift({ ...i, id: Date.now(), sent: new Date().toISOString() })
+    addInquiry(i: Omit<Inquiry, 'id' | 'sent'>): Inquiry {
+      const inquiry = { ...i, id: Date.now(), sent: new Date().toISOString() }
+      this.inquiries.unshift(inquiry)
       localStorage.setItem('bahayhub_inquiries', JSON.stringify(this.inquiries))
+      return inquiry
     },
     removeInquiry(id: number) {
       this.inquiries = this.inquiries.filter(i => i.id !== id)

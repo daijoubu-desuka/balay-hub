@@ -7,7 +7,7 @@ useHead({
 })
 
 const store = usePropertyStore()
-await useAsyncData('properties', async () => { await store.load(); return true })
+await store.load()
 
 const router = useRouter()
 const auth = useAuthStore()

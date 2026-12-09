@@ -6,6 +6,7 @@
       <NuxtPage />
     </NuxtLayout>
     <LazyBrokerModal v-if="ui.brokerOpen" />
+    <LogoutConfirm />
     <ToastHost />
   </div>
 </template>

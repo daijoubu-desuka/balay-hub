@@ -1,12 +1,12 @@
 // "Message agent": opens or creates a thread tied to a property, then goes to the Messages page.
-// Agents without a BahayHub login (they only list properties) fall back to the demo agent account.
+// Agents without a BahayHub login fall back to Daniel's demo agent account.
 export function useMessageAgent() {
   const auth = useAuthStore()
   const msgs = useMessageStore()
   const ui = useUiStore()
   const router = useRouter()
   const route = useRoute()
-  return (prop?: { id: string; title: string } | null, agentId = 'u-agent') => {
+  return (prop?: { id: string; title: string } | null, agentId = 'seed-dan') => {
     const u = auth.user
     if (!u) {
       ui.toast('Please log in to message an agent.')
@@ -16,7 +16,7 @@ export function useMessageAgent() {
       ui.toast('Verify your identity first to message agents. See My account.', 'error')
       return router.push('/account')
     }
-    const agent = auth.users.find(x => x.id === agentId && x.role === 'agent') ?? auth.users.find(x => x.id === 'u-agent')
+    const agent = auth.users.find(x => x.id === agentId && x.role === 'agent') ?? auth.users.find(x => x.id === 'seed-dan')
     if (!agent) return
     const id = msgs.open({ id: u.id, name: u.name, role: u.role }, { id: agent.id, name: agent.name, role: 'agent' }, prop ?? undefined)
     if (!id) return ui.toast('Only clients can message an agent about a property.', 'error')

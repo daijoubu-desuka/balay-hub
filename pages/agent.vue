@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Role } from '~/stores/auth'
+import type { ClientRequest, RequestStatus } from '~/stores/requests'
 
 definePageMeta({ middleware: 'auth', ssr: false })
 useHead({ title: 'Agent Workspace | BahayHub Butuan' })
@@ -11,6 +12,7 @@ const route = useRoute()
 const pay = usePaymentStore()
 const creds = useCredentialStore()
 const msgStore = useMessageStore()
+const requestStore = useRequestStore()
 
 // Guard agent workspace
 watch(() => auth.user, u => {
@@ -20,7 +22,7 @@ watch(() => auth.user, u => {
 
 const baseTabs = [
   { id: 'overview',     label: 'Overview' },
-  { id: 'requests',     label: 'Assigned requests', badge: 1 },
+  { id: 'requests',     label: 'Assigned requests' },
   { id: 'appointments', label: 'Appointments' },
   { id: 'deals',        label: 'My deals' },
   { id: 'commission',   label: 'My commission' },
@@ -33,7 +35,9 @@ const baseTabs = [
 ]
 const pendingDeals = computed(() => pay.items.filter(p => p.agent === auth.user?.name && p.status === 'Pending').length)
 const unreadMsgs = computed(() => msgStore.unread(auth.user))
-const tabs = computed(() => baseTabs.map(t => t.id === 'deals' ? { ...t, badge: pendingDeals.value } : t.id === 'messages' ? { ...t, badge: unreadMsgs.value } : t))
+const tabs = computed(() => baseTabs.map(t => t.id === 'requests'
+  ? { ...t, badge: requestStore.forAgent(auth.user?.name ?? '').filter(r => r.status === 'New').length }
+  : t.id === 'deals' ? { ...t, badge: pendingDeals.value } : t.id === 'messages' ? { ...t, badge: unreadMsgs.value } : t))
 const statFor = ref<{ l: AgentListing; kind: 'views' | 'inquiries' } | null>(null)
 const activeTab = ref(baseTabs.some(t => t.id === route.query.tab) ? String(route.query.tab) : 'overview')
 // notification links (/agent?tab=...) switch tabs even when this page is already open
@@ -90,57 +94,7 @@ const firstName = computed(() => auth.user?.name.split(' ')[0] ?? 'Agent')
 // --- Reactive State for Agent Features ---
 
 // 1. Assigned Requests
-interface AssignedRequest {
-  id: string
-  client: string
-  phone: string
-  email: string
-  property: string
-  propertyId: string
-  price: string
-  status: 'New' | 'Contacted' | 'Tour Scheduled' | 'Resolved'
-  notes: string
-  date: string
-}
-
-const requests = ref<AssignedRequest[]>([
-  {
-    id: 'REQ-1001',
-    client: 'Maria Santos',
-    phone: '+63 917 555 0192',
-    email: 'maria.santos@gmail.com',
-    property: 'Uptown Butuan 2BR Condominium',
-    propertyId: 'uptown-butuan-2br-condominium',
-    price: '₱4,500,000',
-    status: 'New',
-    notes: 'Inquiring if unit is move-in ready and if bank financing with BDO or BPI is accepted.',
-    date: 'Today, 9:30 AM'
-  },
-  {
-    id: 'REQ-1045',
-    client: 'Carlos Mendoza',
-    phone: '+63 928 441 8890',
-    email: 'carlos.m@yahoo.com',
-    property: 'Downtown Butuan Executive Loft',
-    propertyId: 'downtown-butuan-executive-loft',
-    price: '₱35,000 / mo',
-    status: 'Contacted',
-    notes: 'Looking for 1-year commercial lease for engineering consulting firm. Needs 2 parking slots.',
-    date: 'Yesterday, 3:15 PM'
-  },
-  {
-    id: 'REQ-1063',
-    client: 'Dr. Leah Gonzales',
-    phone: '+63 905 123 9988',
-    email: 'leah.g@outlook.com',
-    property: 'Modern Tropical House with Pool',
-    propertyId: 'modern-tropical-house-with-pool',
-    price: '₱12,800,000',
-    status: 'Tour Scheduled',
-    notes: 'Client relocating from Davao to Butuan City Hospital. Requested Saturday morning viewing.',
-    date: 'Oct 16, 2026'
-  }
-])
+const requests = computed(() => requestStore.forAgent(auth.user?.name ?? ''))
 
 const reqFilter = ref<'All' | 'New' | 'Contacted' | 'Tour Scheduled' | 'Resolved'>('All')
 const filteredRequests = computed(() => {
@@ -148,8 +102,8 @@ const filteredRequests = computed(() => {
   return requests.value.filter(r => r.status === reqFilter.value)
 })
 
-function updateRequestStatus(req: AssignedRequest, newStatus: AssignedRequest['status']) {
-  req.status = newStatus
+function updateRequestStatus(req: ClientRequest, newStatus: RequestStatus) {
+  requestStore.updateStatus(req.id, newStatus)
   ui.toast(`${req.id} status updated to "${newStatus}"`, 'success')
 }
 
@@ -258,7 +212,7 @@ function addAppointment() {
     return
   }
   appointments.value.unshift({
-    id: `APT-${Date.now().toString().slice(-4)}`,
+    id: `APT-${appointments.value.length + 1}`,
     date: newAppt.date,
     time: newAppt.time || '10:00 AM',
     client: newAppt.client,
@@ -461,9 +415,16 @@ function setOfferStatus(o: PropertyOffer, s: PropertyOffer['status']) {
 // 6. Agent Profile
 const profileData = reactive({
   name: computed(() => auth.user?.name || 'Authorized Agent'),
-  email: computed(() => auth.user?.email || 'agent@bahayhub.test'),
+  email: computed(() => auth.user?.email || 'daniel@bahayhub.test'),
   phone: '+63 917 889 4410',
-  prcLicense: 'PRC REB #0029481',
+  prcLicense: computed(() => {
+    const licenses: Record<string, string> = {
+      'Daniel Bantillo': 'PRC REB #0025561',
+      'John Mark Lugsanay': 'PRC REB #0033964',
+      'Ace Nathaniel Magbanua': 'PRC REB #0032518'
+    }
+    return licenses[auth.user?.name || ''] || 'PRC license pending'
+  }),
   dhsudReg: 'DHSUD-CAR-B-04/22-019',
   brokerage: 'BahayHub Butuan Realty & Partners',
   office: 'Km 3, J.C. Aquino Avenue, Butuan City',
@@ -476,17 +437,16 @@ function saveProfile() {
   ui.toast('Agent profile credentials saved successfully.', 'success')
 }
 
-function signOut() {
-  auth.logout()
-  router.push('/login')
-}
 </script>
 
 <template>
-  <div v-if="auth.user && auth.user.role === 'agent'" class="ws-page">
+  <div v-if="auth.user && auth.user.role === 'agent'" class="ws-page ws-app-layout ws-agent-layout">
+    <WorkspaceSidebar role="agent" :tabs="tabs" :active-tab="activeTab" @select="activeTab = $event" />
+    <div class="ws-main">
 
     <!-- Hero Banner -->
     <div class="ws-hero">
+      <div class="ws-hero-brandmark" aria-hidden="true"><Logo :size="26" /></div>
       <div class="wrap ws-hero-in">
         <div class="ws-hero-left">
           <p class="ws-eyebrow">Agent Workspace <span class="ws-dot">·</span> Butuan City</p>
@@ -502,12 +462,13 @@ function signOut() {
           </div>
         </div>
         <div class="ws-hero-card">
-          <p class="ws-signed-label">Authorized Real Estate Agent</p>
-          <p class="ws-signed-email">{{ auth.user.email }}</p>
-          <p class="ws-signed-note">{{ profileData.prcLicense }}</p>
+          <div class="ws-hero-identity">
+            <p class="ws-signed-label">Authorized Real Estate Agent</p>
+            <p class="ws-signed-email">{{ auth.user.email }}</p>
+            <p class="ws-signed-note">{{ profileData.prcLicense }}</p>
+          </div>
           <div class="ws-hero-actions">
             <VerifiedBadge v-if="verified" />
-            <button class="btn btn-ghost btn-sm ws-signout" @click="signOut"><span>Sign out</span></button>
           </div>
         </div>
       </div>
@@ -553,8 +514,8 @@ function signOut() {
 
       <!-- ================= TAB: OVERVIEW ================= -->
 
-      <section v-if="activeTab === 'overview'" class="ws-panel-fade">
-        <div class="ws-snapshot-header">
+      <section v-if="activeTab === 'overview'" class="ws-panel-fade x-dashboard">
+        <div class="ws-snapshot-header x-dashboard-heading">
           <div>
             <p class="ws-section-eyebrow">Workspace Snapshot</p>
             <h2 class="ws-section-title">Today's Activity</h2>
@@ -1061,5 +1022,6 @@ function signOut() {
 
       </Transition>
     </div>
+  </div>
   </div>
 </template>

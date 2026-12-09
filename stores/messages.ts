@@ -11,8 +11,8 @@ export const canMessage = (x: Person, y: Person) => x.id !== y.id && x.role !== 
 
 const ago = (m: number) => new Date(Date.now() - m * 60000).toISOString()
 const client: Person = { id: 'u-client', name: 'Maria Santos', role: 'client' }
-const agent: Person = { id: 'u-agent', name: 'Rica Santos', role: 'agent' }
-const admin: Person = { id: 'u-admin', name: 'Andrea Villamor', role: 'admin' }
+const agent: Person = { id: 'seed-dan', name: 'Daniel Bantillo', role: 'agent' }
+const admin: Person = { id: 'u-admin', name: 'Anthony Adlawon', role: 'admin' }
 const m = (id: string, from: string, text: string, mins: number, read = true): Msg => ({ id, from, text, at: ago(mins), read })
 
 export const useMessageStore = defineStore('messages', {
@@ -20,14 +20,14 @@ export const useMessageStore = defineStore('messages', {
     threads: [
       { id: 't-1', a: client, b: agent, topic: 'Viewing request', propertyId: 'uptown-butuan-2br-condominium', propertyTitle: 'Uptown Butuan 2BR Condominium', messages: [
         m('m1', 'u-client', 'Hi! Is the 2BR unit still available this weekend?', 1500),
-        m('m2', 'u-agent', 'Hello! Yes, it is. Would Saturday work for a viewing?', 1480),
+        m('m2', 'seed-dan', 'Hello! Yes, it is. Would Saturday work for a viewing?', 1480),
         m('m3', 'u-client', 'Saturday morning is great. What time?', 60, false)
       ] },
       { id: 't-2', a: client, b: admin, topic: 'Support', propertyId: '', propertyTitle: '', messages: [
         m('m4', 'u-admin', 'Welcome to BahayHub! Message us here if you need help.', 3000)
       ] },
       { id: 't-3', a: agent, b: admin, topic: 'Listing review', propertyId: '', propertyTitle: '', messages: [
-        m('m5', 'u-agent', 'Could you review my new draft listing in Libertad?', 400),
+        m('m5', 'seed-dan', 'Could you review my new draft listing in Libertad?', 400),
         m('m6', 'u-admin', 'Sure, I will check it today.', 380, false)
       ] }
     ] as Thread[],

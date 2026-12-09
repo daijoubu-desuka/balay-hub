@@ -2,6 +2,7 @@
 const props = defineProps<{ propertyId: string; title: string; compact?: boolean }>()
 const emit = defineEmits<{ sent: [] }>()
 const store = usePropertyStore()
+const requestStore = useRequestStore()
 const auth = useAuthStore()
 const ui = useUiStore()
 
@@ -27,6 +28,7 @@ const errors = computed(() => {
 const show = (k: string) => (touched[k] ? errors.value[k] : '')
 
 async function submit() {
+  if (sending.value) return
   Object.keys(form).forEach(k => (touched[k] = true))
   if (Object.keys(errors.value).length) {
     ui.toast('Please fix the highlighted fields.', 'error')
@@ -34,9 +36,24 @@ async function submit() {
   }
   sending.value = true
   await new Promise(r => setTimeout(r, 700)) // simulated request (no backend yet)
-  store.addInquiry({ propertyId: props.propertyId, title: props.title, ...form, name: form.name.trim() })
+  const inquiry = store.addInquiry({ propertyId: props.propertyId, title: props.title, ...form, name: form.name.trim() })
+  const property = store.byId(props.propertyId)
+  requestStore.addRequest({
+    client: inquiry.name,
+    phone: inquiry.phone,
+    email: inquiry.email,
+    property: inquiry.title,
+    propertyId: inquiry.propertyId,
+    price: property ? new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 0 }).format(property.price) : 'Price on request',
+    status: 'New',
+    statusTag: 'Unassigned',
+    assignedAgent: 'Unassigned',
+    priority: 'Normal',
+    notes: [`Preferred viewing date: ${inquiry.date}.`, inquiry.message.trim()].filter(Boolean).join(' '),
+    date: new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(inquiry.sent))
+  })
   sending.value = false
-  ui.toast('Viewing request saved in this browser.', 'success')
+  ui.toast('Viewing request saved in this browser and added to the admin queue.', 'success')
   form.phone = ''; form.date = ''; form.message = ''
   Object.keys(touched).forEach(k => (touched[k] = false))
   emit('sent')
@@ -75,6 +92,6 @@ async function submit() {
     <button class="btn btn-orange btn-lg" style="width:100%" :disabled="sending">
       <span v-if="sending" class="spinner" /><template v-else>Send request <Icon name="arrow" /></template>
     </button>
-    <p class="fine" style="border:0;padding-top:10px">Saved in this browser only. No agent is contacted in this version.</p>
+    <p class="fine" style="border:0;padding-top:10px">Saved in this browser only. An admin can assign it to an agent.</p>
   </form>
 </template>

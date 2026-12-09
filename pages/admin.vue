@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ClientRequest } from '~/stores/requests'
 
 definePageMeta({ middleware: 'auth', ssr: false })
 useHead({ title: 'Admin Workspace | BahayHub Butuan' })
@@ -11,6 +12,7 @@ const pay = usePaymentStore()
 const creds = useCredentialStore()
 const idChecks = useIdCheckStore()
 const msgStore = useMessageStore()
+const requestStore = useRequestStore()
 
 // Guard admin workspace
 watch(() => auth.user, u => {
@@ -55,6 +57,9 @@ const HERO: Record<string, [string, string]> = {
 }
 const heroTitle = computed(() => HERO[activeTab.value]?.[0] ?? 'Keep the Butuan workspace moving.')
 const heroSub = computed(() => HERO[activeTab.value]?.[1] ?? 'Coordinate client inquiry routing, agent verification, listing review moderation, and viewing schedules from one centralized hub.')
+const adminHour = new Date().getHours()
+const adminGreeting = adminHour < 12 ? 'Good morning' : adminHour < 18 ? 'Good afternoon' : 'Good evening'
+const adminFirstName = computed(() => auth.user?.name.split(' ')[0] ?? 'Admin')
 const pendingPay = computed(() => pay.items.filter(p => p.status === 'Pending').length)
 // ---- Overview summary: everything at a glance, each item links to where it is handled
 const face = useFace()
@@ -104,51 +109,39 @@ interface RegisteredAgent {
 const agentsList = ref<RegisteredAgent[]>([
   {
     id: 'AGT-01',
-    name: 'Sarah Jenkins',
-    email: 'sarah.j@bahayhub.test',
-    phone: '+63 917 111 2233',
-    license: 'PRC REB #0024910',
-    specialization: 'Residential Sales & Condos',
+    name: 'Daniel Bantillo',
+    email: 'daniel@bahayhub.test',
+    phone: '+63 917 889 4410',
+    license: 'PRC REB #0025561',
+    specialization: 'Residential Sales & Local Properties',
     verified: true,
-    activeListings: 6,
-    closedDeals: 28,
-    rating: 4.9
+    activeListings: 3,
+    closedDeals: 12,
+    rating: 5.0
   },
   {
     id: 'AGT-02',
-    name: 'Michael Chang',
-    email: 'michael.c@bahayhub.test',
-    phone: '+63 918 222 3344',
-    license: 'PRC REB #0031822',
-    specialization: 'Commercial Spaces & Warehouses',
+    name: 'John Mark Lugsanay',
+    email: 'johnmark@bahayhub.test',
+    phone: '+63 918 332 5566',
+    license: 'PRC REB #0033964',
+    specialization: 'Lots & Residential Sales',
     verified: true,
-    activeListings: 4,
-    closedDeals: 19,
-    rating: 4.8
+    activeListings: 3,
+    closedDeals: 9,
+    rating: 5.0
   },
   {
     id: 'AGT-03',
-    name: 'Carlos Morales',
-    email: 'carlos.m@bahayhub.test',
-    phone: '+63 919 333 4455',
-    license: 'PRC REB #0028741',
-    specialization: 'High-End Estates & Land',
+    name: 'Ace Nathaniel Magbanua',
+    email: 'ace@bahayhub.test',
+    phone: '+63 919 445 6677',
+    license: 'PRC REB #0032518',
+    specialization: 'Commercial Leasing & Condos',
     verified: true,
     activeListings: 3,
-    closedDeals: 15,
-    rating: 4.9
-  },
-  {
-    id: 'AGT-04',
-    name: 'Elena Torres',
-    email: 'elena.t@bahayhub.test',
-    phone: '+63 920 444 5566',
-    license: 'PRC REB #0040192',
-    specialization: 'Pre-selling & Townhouses',
-    verified: false,
-    activeListings: 2,
-    closedDeals: 6,
-    rating: 4.7
+    closedDeals: 11,
+    rating: 5.0
   }
 ])
 
@@ -177,17 +170,17 @@ function addAgent() {
   }
   agentsList.value.unshift({
     id: `AGT-${(agentsList.value.length + 1).toString().padStart(2, '0')}`,
-    name: newAgentForm.name,
-    email: newAgentForm.email,
-    phone: newAgentForm.phone || '+63 917 000 0000',
-    license: newAgentForm.license || 'PRC REB #0000000',
+    name: newAgentForm.name.trim(),
+    email: newAgentForm.email.trim(),
+    phone: newAgentForm.phone.trim() || 'Not provided',
+    license: newAgentForm.license.trim() || 'Not provided',
     specialization: newAgentForm.specialization,
-    verified: true,
+    verified: false,
     activeListings: 0,
     closedDeals: 0,
     rating: 5.0
   })
-  ui.toast(`Agent ${newAgentForm.name} registered and verified.`, 'success')
+  ui.toast(`Agent ${newAgentForm.name.trim()} registered. License verification is still pending.`, 'success')
   logActivity('Agents', `New agent ${newAgentForm.name} onboarded by Admin`)
   showAddAgentModal.value = false
   newAgentForm.name = ''
@@ -197,75 +190,7 @@ function addAgent() {
 }
 
 // 2. Client Requests Master Queue
-interface AdminRequest {
-  id: string
-  client: string
-  phone: string
-  email: string
-  property: string
-  statusTag: 'New' | 'Unassigned' | 'Assigned' | 'In Progress' | 'Resolved'
-  assignedAgent: string
-  priority: 'High' | 'Normal' | 'Urgent'
-  date: string
-}
-
-const requests = ref<AdminRequest[]>([
-  {
-    id: 'REQ-1001',
-    client: 'Client A (Maria Santos)',
-    phone: '+63 917 555 0192',
-    email: 'maria.santos@gmail.com',
-    property: 'Uptown Butuan 2BR Condominium',
-    statusTag: 'New',
-    assignedAgent: 'Sarah Jenkins',
-    priority: 'Normal',
-    date: 'Oct 18, 2026'
-  },
-  {
-    id: 'REQ-1062',
-    client: 'Client B (Carlos Mendoza)',
-    phone: '+63 928 441 8890',
-    email: 'carlos.m@yahoo.com',
-    property: 'Downtown Butuan Executive Loft',
-    statusTag: 'Unassigned',
-    assignedAgent: 'Unassigned',
-    priority: 'High',
-    date: 'Oct 18, 2026'
-  },
-  {
-    id: 'REQ-1063',
-    client: 'Client C (Dr. Leah Gonzales)',
-    phone: '+63 905 123 9988',
-    email: 'leah.g@outlook.com',
-    property: 'Modern Tropical House with Pool',
-    statusTag: 'Assigned',
-    assignedAgent: 'Michael Chang',
-    priority: 'Urgent',
-    date: 'Oct 17, 2026'
-  },
-  {
-    id: 'REQ-1070',
-    client: 'Engr. Roberto Gomez',
-    phone: '+63 917 882 1010',
-    email: 'roberto.g@gmail.com',
-    property: 'J.C. Aquino Commercial Building',
-    statusTag: 'In Progress',
-    assignedAgent: 'Carlos Morales',
-    priority: 'High',
-    date: 'Oct 16, 2026'
-  },
-  {
-    id: 'REQ-1075',
-    client: 'Atty. Sofia Reyes',
-    phone: '+63 922 776 5432',
-    email: 'sofia.r@lawfirm.ph',
-    property: 'Riverside Modern Villa - Doongan',
-    statusTag: 'Resolved',
-    assignedAgent: 'Sarah Jenkins',
-    priority: 'Normal',
-    date: 'Oct 15, 2026'
-  }
-])
+const requests = computed(() => requestStore.items)
 
 const reqSearch = ref('')
 const reqStatusFilter = ref<string>('All')
@@ -281,15 +206,14 @@ const filteredRequests = computed(() => {
   })
 })
 
-function assignAgentToRequest(req: AdminRequest, agentName: string) {
-  req.assignedAgent = agentName
-  req.statusTag = agentName === 'Unassigned' ? 'Unassigned' : 'Assigned'
+function assignAgentToRequest(req: ClientRequest, agentName: string) {
+  requestStore.assignAgent(req.id, agentName)
   ui.toast(`Request ${req.id} assigned to ${agentName}.`, 'success')
   logActivity('Inquiries', `Assigned ${req.id} to ${agentName}`)
 }
 
-function resolveRequest(req: AdminRequest) {
-  req.statusTag = 'Resolved'
+function resolveRequest(req: ClientRequest) {
+  requestStore.updateStatus(req.id, 'Resolved')
   ui.toast(`Request ${req.id} marked as Resolved.`, 'success')
   logActivity('Inquiries', `Request ${req.id} closed as Resolved by Admin`)
 }
@@ -316,7 +240,7 @@ const moderationListings = ref<ModerationListing[]>([
     location: 'Doongan, Butuan City',
     price: '₱9,200,000',
     type: 'Single Family Villa',
-    submittedBy: 'Elena Torres',
+    submittedBy: 'John Mark Lugsanay',
     submittedDate: 'Oct 18, 2026',
     status: 'Awaiting Review',
     notes: 'Submitted for verification with title deed and tax declaration attached.'
@@ -327,7 +251,7 @@ const moderationListings = ref<ModerationListing[]>([
     location: 'Montilla Blvd, Butuan City',
     price: '₱60,000 / mo',
     type: 'Commercial',
-    submittedBy: 'Michael Chang',
+    submittedBy: 'Ace Nathaniel Magbanua',
     submittedDate: 'Oct 17, 2026',
     status: 'Approved & Published',
     notes: 'Commercial zoning clearance verified with Butuan City Hall.'
@@ -338,7 +262,7 @@ const moderationListings = ref<ModerationListing[]>([
     location: 'Ampayon Highway, Butuan City',
     price: '₱18,500,000',
     type: 'Commercial Lot',
-    submittedBy: 'Carlos Morales',
+    submittedBy: 'Daniel Bantillo',
     submittedDate: 'Oct 16, 2026',
     status: 'Approved & Published',
     notes: 'Clean title verified. Road right-of-way confirmed.'
@@ -349,7 +273,7 @@ const moderationListings = ref<ModerationListing[]>([
     location: 'Bancasi, Butuan City',
     price: '₱5,800,000',
     type: 'Residential House',
-    submittedBy: 'Sarah Jenkins',
+    submittedBy: 'John Mark Lugsanay',
     submittedDate: 'Oct 15, 2026',
     status: 'Needs Revision',
     notes: 'Please attach updated floor layout and clear copy of building permit.'
@@ -406,10 +330,10 @@ function adminAppointmentDateLabel(value: string) {
 }
 
 const adminAppts = ref<AdminAppointment[]>([
-  { id: 'AP-1', client: 'Maria Santos', agent: 'Sarah Jenkins', property: 'Uptown Butuan 2BR Condominium', date: adminDateAfter(3), time: '10:00 AM', status: 'Confirmed' },
-  { id: 'AP-2', client: 'Carlos Mendoza', agent: 'Michael Chang', property: 'Downtown Butuan Executive Loft', date: adminDateAfter(5), time: '02:30 PM', status: 'Pending' },
-  { id: 'AP-3', client: 'Dr. Leah Gonzales', agent: 'Carlos Morales', property: 'Modern Tropical House with Pool', date: adminDateAfter(8), time: '09:00 AM', status: 'Confirmed' },
-  { id: 'AP-4', client: 'Engr. Roberto Gomez', agent: 'Carlos Morales', property: 'J.C. Aquino Commercial Space', date: adminDateAfter(9), time: '03:00 PM', status: 'Confirmed' }
+  { id: 'AP-1', client: 'Maria Santos', agent: 'Daniel Bantillo', property: 'Uptown Butuan 2BR Condominium', date: adminDateAfter(3), time: '10:00 AM', status: 'Confirmed' },
+  { id: 'AP-2', client: 'Carlos Mendoza', agent: 'John Mark Lugsanay', property: 'Downtown Butuan Executive Loft', date: adminDateAfter(5), time: '02:30 PM', status: 'Pending' },
+  { id: 'AP-3', client: 'Dr. Leah Gonzales', agent: 'Ace Nathaniel Magbanua', property: 'Modern Tropical House with Pool', date: adminDateAfter(8), time: '09:00 AM', status: 'Confirmed' },
+  { id: 'AP-4', client: 'Engr. Roberto Gomez', agent: 'Ace Nathaniel Magbanua', property: 'J.C. Aquino Commercial Space', date: adminDateAfter(9), time: '03:00 PM', status: 'Confirmed' }
 ])
 
 interface AdminOffer {
@@ -423,9 +347,9 @@ interface AdminOffer {
 }
 
 const adminOffers = ref<AdminOffer[]>([
-  { id: 'OF-8801', property: 'Uptown Butuan 2BR Condominium', buyer: 'Engr. Roberto Gomez', agent: 'Sarah Jenkins', askingPrice: '₱4,500,000', offeredAmount: '₱4,250,000', status: 'Pending Review' },
-  { id: 'OF-8794', property: 'Downtown Butuan Executive Loft', buyer: 'Carlos Mendoza', agent: 'Michael Chang', askingPrice: '₱35,000 / mo', offeredAmount: '₱32,000 / mo', status: 'Countered' },
-  { id: 'OF-8750', property: 'Modern Tropical House with Pool', buyer: 'Dr. Leah Gonzales', agent: 'Carlos Morales', askingPrice: '₱12,800,000', offeredAmount: '₱12,500,000', status: 'Accepted' }
+  { id: 'OF-8801', property: 'Uptown Butuan 2BR Condominium', buyer: 'Engr. Roberto Gomez', agent: 'Daniel Bantillo', askingPrice: '₱4,500,000', offeredAmount: '₱4,250,000', status: 'Pending Review' },
+  { id: 'OF-8794', property: 'Downtown Butuan Executive Loft', buyer: 'Carlos Mendoza', agent: 'John Mark Lugsanay', askingPrice: '₱35,000 / mo', offeredAmount: '₱32,000 / mo', status: 'Countered' },
+  { id: 'OF-8750', property: 'Modern Tropical House with Pool', buyer: 'Dr. Leah Gonzales', agent: 'Ace Nathaniel Magbanua', askingPrice: '₱12,800,000', offeredAmount: '₱12,500,000', status: 'Accepted' }
 ])
 
 const apptsOffersMode = ref<'viewings' | 'offers'>('viewings')
@@ -440,8 +364,8 @@ interface ActivityEvent {
 }
 
 const activityEvents = ref<ActivityEvent[]>([
-  { id: 'EV-101', category: 'Inquiries', title: 'Request REQ-1062 assigned to Agent Carlos Morales', time: '10 mins ago', badgeColor: 'orange' },
-  { id: 'EV-102', category: 'Agents', title: 'Agent Sarah Jenkins PRC License renewed & verified', time: '35 mins ago', badgeColor: 'green' },
+  { id: 'EV-101', category: 'Inquiries', title: 'Request REQ-1062 assigned to Agent Ace Nathaniel Magbanua', time: '10 mins ago', badgeColor: 'orange' },
+  { id: 'EV-102', category: 'Agents', title: 'Agent John Mark Lugsanay PRC License renewed & verified', time: '35 mins ago', badgeColor: 'green' },
   { id: 'EV-103', category: 'Listings', title: 'Listing LST-202 (Montilla Blvd Commercial) published to directory', time: '2 hours ago', badgeColor: 'blue' },
   { id: 'EV-104', category: 'Inquiries', title: 'New buyer inquiry submitted for Uptown Butuan 2BR Condominium', time: '3 hours ago', badgeColor: 'orange' },
   { id: 'EV-105', category: 'System', title: 'Local database state snapshot saved in browser storage', time: '5 hours ago', badgeColor: 'navy' }
@@ -455,7 +379,7 @@ const filteredActivity = computed(() => {
 
 function logActivity(cat: ActivityEvent['category'], title: string) {
   activityEvents.value.unshift({
-    id: `EV-${Date.now().toString().slice(-4)}`,
+    id: `EV-${101 + activityEvents.value.length}`,
     category: cat,
     title,
     time: 'Just now',
@@ -471,13 +395,15 @@ function addAuditNote() {
   newAuditNote.value = ''
 }
 
-function exportAuditLog() {
+async function exportAuditLog() {
   const jsonStr = JSON.stringify(activityEvents.value, null, 2)
-  if (navigator.clipboard) {
-    navigator.clipboard.writeText(jsonStr)
+  try {
+    if (!navigator.clipboard) throw new Error('Clipboard access is unavailable in this browser.')
+    await navigator.clipboard.writeText(jsonStr)
     ui.toast('Audit log copied to clipboard as JSON!', 'success')
-  } else {
-    ui.toast('Audit log ready for export.', 'info')
+  } catch (error) {
+    console.error('Unable to copy the audit log:', error)
+    ui.toast('Could not copy the audit log. Check clipboard permissions and try again.', 'error')
   }
 }
 
@@ -491,10 +417,13 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
 </script>
 
 <template>
-  <div v-if="auth.user && auth.user.role === 'admin'" class="ws-page">
+  <div v-if="auth.user && auth.user.role === 'admin'" class="ws-page ws-app-layout ws-admin-layout">
+    <WorkspaceSidebar role="admin" :tabs="tabsWithBadges" :active-tab="activeTab" @select="activeTab = $event" />
+    <div class="ws-main">
 
     <!-- Hero Banner -->
     <div class="ws-hero">
+      <div class="ws-hero-brandmark" aria-hidden="true"><Logo :size="26" /></div>
       <div class="wrap ws-hero-in">
         <div class="ws-hero-left">
           <p class="ws-eyebrow">Admin Workspace <span class="ws-dot">·</span> Butuan City Executive</p>
@@ -550,7 +479,16 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
 
       <!-- ================= TAB: OVERVIEW ================= -->
 
-      <section v-if="activeTab === 'overview'" class="ws-panel-fade x-ov">
+      <section v-if="activeTab === 'overview'" class="ws-panel-fade x-ov x-dashboard">
+        <div class="x-dashboard-heading">
+          <div>
+            <p class="ws-section-eyebrow">Admin dashboard · Butuan City</p>
+            <h2>{{ adminGreeting }}, {{ adminFirstName }}.</h2>
+            <p class="ws-section-sub">Here’s your overview of sales, agent activity, and items that need attention.</p>
+          </div>
+          <NuxtLink to="/admin?tab=client-reqs" class="btn btn-orange btn-sm">Review client requests →</NuxtLink>
+        </div>
+
         <AttentionStrip :items="attention" />
 
         <p class="x-ov-label">Money</p>
@@ -713,7 +651,7 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
             />
             <div class="ws-filter-pills">
               <button
-                v-for="s in ['All', 'Unassigned', 'Assigned', 'In Progress', 'Resolved']" :key="s"
+                v-for="s in ['All', 'New', 'Unassigned', 'Assigned', 'In Progress', 'Resolved']" :key="s"
                 :class="['pill', { 'active-pill': reqStatusFilter === s }]"
                 :aria-pressed="reqStatusFilter === s"
                 @click="reqStatusFilter = s"
@@ -756,8 +694,8 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
                   @change="assignAgentToRequest(r, ($event.target as HTMLSelectElement).value)"
                 >
                   <option value="Unassigned">-- Unassigned --</option>
-                  <option v-for="a in agentsList" :key="a.id" :value="a.name">
-                    {{ a.name }} ({{ a.verified ? 'Verified' : 'Pending' }})
+                  <option v-for="a in agentsList.filter(agent => agent.verified)" :key="a.id" :value="a.name">
+                    {{ a.name }} (Verified)
                   </option>
                 </select>
               </div>
@@ -806,7 +744,7 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
             </div>
             <div class="form-row">
               <label>Email Address</label>
-              <input v-model="newAgentForm.email" type="email" class="input" placeholder="agent@bahayhub.test" required />
+              <input v-model="newAgentForm.email" type="email" class="input" placeholder="daniel@bahayhub.test" required />
             </div>
             <div class="form-row">
               <label>Phone Number</label>
@@ -1064,5 +1002,6 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
 
       </Transition>
     </div>
+  </div>
   </div>
 </template>

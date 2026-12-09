@@ -5,10 +5,18 @@ const ui = useUiStore()
 const route = useRoute()
 
 store.applyPreset(props.preset)
-const q = route.query.q
-if (typeof q === 'string') store.filters.query = q
-await useAsyncData('properties', async () => { await store.load(); return true })
+await store.load()
 
+function syncQueryFilter(query: unknown) {
+  store.filters.query = typeof query === 'string' ? query : ''
+  store.page = 1
+}
+
+watch(() => route.query.q, syncQueryFilter, { immediate: true })
+watch(() => props.preset, preset => {
+  store.applyPreset(preset)
+  syncQueryFilter(route.query.q)
+}, { deep: true })
 watch(() => store.filters, () => { store.page = 1 }, { deep: true })
 watch(() => store.sort, () => { store.page = 1 })
 watch(() => ui.filterDrawer, v => { if (import.meta.client) document.body.style.overflow = v ? 'hidden' : '' })

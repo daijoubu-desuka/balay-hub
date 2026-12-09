@@ -13,6 +13,7 @@ export const useUiStore = defineStore('ui', {
     workspaceActiveTab: '',
     filterDrawer: false,
     brokerOpen: false,
+    logoutConfirm: false,
     splashDone: false
   }),
   actions: {

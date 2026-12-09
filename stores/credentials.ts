@@ -15,7 +15,7 @@ export const credFrom = (f: PrcForm, evidence: { license?: string; docs: Partial
   files: PRC_DOCS.filter(d => f.docs[d.key]).map(d => ({ label: d.label, name: f.docs[d.key]!.name, evidenceId: evidence.docs[d.key], type: f.docs[d.key]!.type }))
 })
 const C = (agentId: string, fullName: string, no: string, licenseType: Credential['licenseType'], expiryDate: string, status: PrcStatus, rejectionReason = '', x: Partial<Credential> = {}): Credential =>
-  ({ agentId, fullName, prcLicenseNo: no, licenseType, expiryDate, document: 'license.jpg', status, years: 6, areas: 'Butuan City, Agusan del Norte', broker: licenseType === 'Salesperson' ? 'Rica Santos' : '', tin: '123456789',
+  ({ agentId, fullName, prcLicenseNo: no, licenseType, expiryDate, document: 'license.jpg', status, years: 6, areas: 'Butuan City, Agusan del Norte', broker: licenseType === 'Salesperson' ? 'Anthony Adlawon' : '', tin: '123456789',
     files: ['Government-issued ID', 'Resume / CV', 'NBI or police clearance', '2x2 photo', 'Professional Tax Receipt (PTR)'].map(label => ({ label, name: label.split(' ')[0].toLowerCase() + '.pdf' })), rejectionReason, photoUrl: DEMO_FACES[agentId], reviewedAt: status === 'Pending review' ? '' : '2026-11-01', ...x })
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -23,12 +23,7 @@ const today = () => new Date().toISOString().slice(0, 10)
 export const useCredentialStore = defineStore('credentials', {
   state: () => ({
     items: [
-      C('u-agent', 'Rica Santos', '0019442', 'Real Estate Broker', '2027-08-31', 'Verified', '', { years: 9, areas: 'Libertad, Villa Kananga, Doongan' }),
-      C('seed-leo', 'Leo Ocampo', '0021877', 'Salesperson', '2027-03-31', 'Verified', '', { years: 4, areas: 'J.C. Aquino Avenue, Ampayon' }),
-      C('seed-jon', 'Jon Pelayo', '0023310', 'Salesperson', '2026-12-31', 'Rejected', 'ID photo is blurry. Please upload a clearer copy.'),
-      C('seed-dan', 'Daniel Bantillo', '0025561', 'Real Estate Broker', '2028-01-31', 'Pending review', '', { years: 7, areas: 'Baan Riverside, J.C. Aquino Avenue, Bancasi' }),
-      // agents who already list properties on BahayHub
-      C('seed-anthony', 'Anthony Adlawon', '0031207', 'Real Estate Broker', '2028-03-31', 'Verified', '', { years: 8, areas: 'Libertad, Villa Kananga, Baan Riverside' }),
+      C('seed-dan', 'Daniel Bantillo', '0025561', 'Real Estate Broker', '2028-01-31', 'Verified', '', { years: 7, areas: 'Baan Riverside, J.C. Aquino Avenue, Bancasi' }),
       C('seed-ace', 'Ace Nathaniel Magbanua', '0032518', 'Real Estate Broker', '2027-11-30', 'Verified', '', { years: 6, areas: 'J.C. Aquino Avenue, Doongan, Bancasi' }),
       C('seed-jm', 'John Mark Lugsanay', '0033964', 'Salesperson', '2027-06-30', 'Verified', '', { years: 3, areas: 'Ampayon, Taguibo, Langihan', broker: 'Anthony Adlawon' })
     ] as Credential[]

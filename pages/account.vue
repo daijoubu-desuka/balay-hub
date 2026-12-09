@@ -8,7 +8,7 @@ const ui = useUiStore()
 const messageAgent = useMessageAgent()
 const face = useFace()
 const router = useRouter()
-await useAsyncData('properties', async () => { await store.load(); return true })
+await store.load()
 
 const notes: Record<string, string> = {
   client: 'Save homes, send viewing requests, and track your inquiries from here.',
@@ -22,7 +22,7 @@ watch(() => auth.user, u => {
 }, { immediate: true })
 
 const fmt = (s: string) => new Date(s).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' })
-function out() { auth.logout(); ui.toast('You have been logged out.', 'success'); navigateTo('/login') }
+function out() { ui.logoutConfirm = true }
 </script>
 
 <template>
