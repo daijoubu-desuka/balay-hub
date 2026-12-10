@@ -1459,7 +1459,7 @@ a.ws-stat { color: inherit; text-decoration: none; display: block; }
 .x-attn-ico { grid-row: 1 / 3; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: #fff; color: var(--navy); font-size: 16px; }
 .x-attn-item.urgent { background: #fff4ec; border-color: #f6d3bd; }
 .x-attn-item.urgent .x-attn-ico { color: var(--orange); }
-.x-attn-item.zero { opacity: .55; }
+.x-attn-item.zero .x-attn-ico { color: var(--muted); }
 .x-attn-item.zero b { color: var(--muted); }
 .x-trend-nums { display: flex; gap: 22px; flex-wrap: wrap; margin-bottom: 12px; }
 .x-trend-nums small { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
@@ -1710,7 +1710,7 @@ a.ws-stat { color: inherit; text-decoration: none; display: block; }
   display: grid;
   grid-template-columns: 224px minmax(0, 1fr);
   min-height: calc(100vh - var(--header-h));
-  background: #f7f5f0;
+  background: var(--bg);
 }
 .ws-main { min-width: 0; }
 .ws-page .ws-hero {
@@ -1763,7 +1763,6 @@ a.ws-stat { color: inherit; text-decoration: none; display: block; }
 .ws-page .ws-card,
 .ws-page .ws-stat { background-color: #fff; }
 .ws-page .x-dashboard .ws-stat { border-top: 2px solid rgba(181, 64, 15, .2); }
-.ws-page .x-dashboard .x-attn-item:not(.urgent) { background: #faf8f3; }
 .ws-page .x-dashboard .x-attn-item:hover { border-color: var(--orange); }
 @media (max-width: 960px) {
   .ws-agent-layout,
@@ -1793,7 +1792,6 @@ a.ws-stat { color: inherit; text-decoration: none; display: block; }
   .ws-page .ws-hero-card { display: none; }
   .ws-page .ws-body { padding: 16px 16px 30px; }
 }
-
 @media (min-width: 961px) {
   body { font-size: 16px; }
   .eyebrow { font-size: 13px; }
@@ -1909,4 +1907,14 @@ button, input, select, textarea {
 .ws-page .btn-sm,
 .workspace-sidebar-badge {
   font-size: 13px;
+}
+
+@media (min-width: 1024px) {
+  body { font-size: 17px; }
+  .btn-sm,
+  .ws-page .btn-sm { font-size: 14px; }
+  .ws-page .ws-sub,
+  .ws-page .ws-section-sub,
+  .ws-page .ws-card-sub,
+  .ws-page .ws-stat-sub { font-size: 16px; }
 }

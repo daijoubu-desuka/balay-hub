@@ -42,9 +42,6 @@ export default defineNuxtPlugin(() => {
   useOwnerListingStore().normalizePhotos()
   usePropertyStore().syncOwnerListings()
 
-  // every fresh start: drop old notices (read ones, and anything older than 10 min) so the bell opens clear
-  const cutoff = Date.now() - 10 * 60000
-  notify.items = notify.items.filter(n => !n.read && new Date(n.createdAt).getTime() > cutoff)
   localStorage.removeItem('bahayhub_live')
 
   const creds = useCredentialStore()

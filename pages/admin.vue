@@ -372,14 +372,14 @@ async function publishOwnerSubmission(id: string) {
     ui.toast(propertyStore.error || 'The public property list could not be loaded.', 'error')
     return
   }
-  ownerListingStore.publish(id, agent.name, property)
-  if (submission.status !== 'Published') {
-    ui.toast('This submission could not be published. Please try again.', 'error')
+  const assigned = ownerListingStore.assign(id, agent.name, property)
+  if (!assigned) {
+    ui.toast('This submission could not be assigned. Please try again.', 'error')
     return
   }
   propertyStore.syncOwnerListings()
-  ui.toast(`${submission.propertyTitle} is assigned to ${agent.name} and published.`, 'success')
-  logActivity('Listings', `${submission.propertyTitle} published and assigned to ${agent.name}`)
+  ui.toast(`${submission.propertyTitle} is assigned to ${agent.name} as a draft.`, 'success')
+  logActivity('Listings', `${submission.propertyTitle} assigned to ${agent.name} for review`)
 }
 
 // 4. Appointments & Offers Monitor
@@ -924,11 +924,12 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
               <div class="ws-mod-top">
                 <div>
                   <span class="ws-badge ws-badge-navy">{{ submission.id }}</span>
-                  <span :class="['ws-badge', submission.status === 'Declined' ? 'ws-badge-outline' : ['Approved for agent follow-up', 'Published'].includes(submission.status) ? 'ws-badge-green' : submission.status === 'Pending review' ? 'ws-badge-orange' : 'ws-badge-blue']" style="margin-left:6px">{{ submission.status }}</span>
+                  <span :class="['ws-badge', submission.status === 'Declined' ? 'ws-badge-outline' : ['Approved for agent follow-up', 'Assigned to agent', 'Published'].includes(submission.status) ? 'ws-badge-green' : submission.status === 'Pending review' ? 'ws-badge-orange' : 'ws-badge-blue']" style="margin-left:6px">{{ submission.status }}</span>
                   <h3 style="font-size:18px;font-weight:700;color:var(--ink);margin-top:7px">{{ submission.propertyTitle }}</h3>
                   <p style="color:var(--muted)">{{ submission.listingType }} · {{ submission.propertyType }} · {{ submission.location }}<template v-if="submission.address"> · {{ submission.address }}</template></p>
                   <p style="color:var(--muted)">Owner: <b style="color:var(--navy)">{{ submission.ownerName }}</b> · <a :href="`mailto:${submission.ownerEmail}`">{{ submission.ownerEmail }}</a> · {{ submission.ownerPhone }}</p>
                   <p v-if="submission.assignedAgent" style="color:var(--muted)">Assigned agent: <b style="color:var(--navy)">{{ submission.assignedAgent }}</b></p>
+                      <p v-if="submission.status === 'Assigned to agent'" class="x-muted">Waiting for the agent to publish this draft.</p>
                 </div>
                 <div class="ws-mod-price">
                   <b style="font-size:18px;color:var(--ink)">{{ peso(submission.askingPrice) }}<template v-if="submission.listingType === 'Rent'"> / mo</template></b>
@@ -960,14 +961,14 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
                 </div>
                 <p v-if="!assignableOwnerAgents.length" class="x-muted">There are no verified agents available to assign.</p>
               </div>
-              <div v-if="submission.status !== 'Published'" class="ws-mod-actions" style="margin-top:12px">
+              <div v-if="!['Assigned to agent', 'Published'].includes(submission.status)" class="ws-mod-actions" style="margin-top:12px">
                 <button class="btn btn-ghost btn-sm" @click="reviewOwnerSubmission(submission.id, 'Contact owner')">Mark contacted</button>
                 <button v-if="submission.status !== 'Approved for agent follow-up'" class="btn btn-navy btn-sm" @click="reviewOwnerSubmission(submission.id, 'Approved for agent follow-up')">Approve for agent follow-up</button>
-                <button v-if="submission.status === 'Approved for agent follow-up'" class="btn btn-navy btn-sm" :disabled="!ownerAgentAssignments[submission.id] || !submission.photos.length" @click="publishOwnerSubmission(submission.id)">Assign &amp; publish</button>
+                <button v-if="submission.status === 'Approved for agent follow-up'" class="btn btn-navy btn-sm" :disabled="!ownerAgentAssignments[submission.id] || !submission.photos.length" @click="publishOwnerSubmission(submission.id)">Assign as draft</button>
                 <button class="btn btn-ghost btn-sm" @click="reviewOwnerSubmission(submission.id, 'Needs more info')">Request more info</button>
                 <button class="btn btn-soft btn-sm" @click="reviewOwnerSubmission(submission.id, 'Declined')">Decline</button>
               </div>
-              <NuxtLink v-if="submission.publishedProperty" :to="`/property/${submission.publishedProperty.id}`" class="btn btn-ghost btn-sm" style="margin-top:10px">Open public listing</NuxtLink>
+              <NuxtLink v-if="submission.status === 'Published' && submission.publishedProperty" :to="`/property/${submission.publishedProperty.id}`" class="btn btn-ghost btn-sm" style="margin-top:10px">Open public listing</NuxtLink>
             </article>
           </div>
           <p v-else class="x-empty">No owner advertising requests yet.</p>
