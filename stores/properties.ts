@@ -323,6 +323,13 @@ export const usePropertyStore = defineStore('properties', {
       if (index >= 0) this.appointments.splice(index, 1, mapped)
       else this.appointments.unshift(mapped)
     },
+    syncOwnerListings() {
+      // Legacy UI hooks call this after owner-listing state changes.
+      // API listings are authoritative, so this compatibility hook
+      // intentionally refreshes only through the API-backed load action.
+      if (this.loaded) return
+      return this.load()
+    },
     retry() {
       this.loaded = false
       return this.load()
