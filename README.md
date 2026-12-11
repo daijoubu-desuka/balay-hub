@@ -1,8 +1,13 @@
-# BahayHub — Butuan City Real Estate (ITE 18 Frontend Midterm)
+# BahayHub — Butuan City Real Estate
 
-Frontend-only real estate website for Butuan City, built with **Nuxt 3**, **Vue 3** and **Pinia**.
-There is no backend yet. Listings come from a static JSON dataset (`public/data/properties.json`), and accounts,
-saved homes and viewing requests are kept in the browser's localStorage.
+BahayHub is a real estate website for Butuan City built with **Nuxt 3**, **Vue 3**, and **Pinia**.
+The frontend is connected to the BahayHub API for authentication, listings, profiles, and application data.
+
+API documentation:
+- https://bahayhub-backend-zj5f.onrender.com/api/docs
+
+API base URL:
+- https://bahayhub-backend-zj5f.onrender.com/api
 
 ## Run it
 
@@ -15,17 +20,8 @@ npm run generate   # static site (for Netlify / Vercel / GitHub Pages)
 
 Node 20 or newer is recommended.
 
-## Demo accounts
-
-| Role / name             | Email                  | Password  |
-|-------------------------|------------------------|-----------|
-| Client                  | client@bahayhub.test   | client123 |
-| Agent — Daniel Bantillo | daniel@bahayhub.test   | daniel123 |
-| Agent — John Mark Lugsanay | johnmark@bahayhub.test | johnmark123 |
-| Agent — Ace Nathaniel Magbanua | ace@bahayhub.test | ace123 |
-| Admin — Anthony Adlawon | admin@bahayhub.test    | admin123  |
-
-You can also create a new client or agent account on `/signup`.
+Set `NUXT_PUBLIC_API_BASE` to override the API base URL. The default is the BahayHub Render API URL above.
+Use registered accounts through `/login` or `/signup`; demo accounts are no longer used.
 
 ## Pages
 

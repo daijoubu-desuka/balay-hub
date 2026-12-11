@@ -21,20 +21,12 @@ const errors = computed(() => ({
   email: !form.email.trim() ? 'Please enter your email.' : !isEmail(form.email) ? 'Enter a valid email address.' : '',
   password: !form.password ? 'Please enter your password.' : form.password.length < 6 ? 'Password must be at least 6 characters.' : ''
 }))
-const demo: Record<Role, [string, string]> = {
-  client: ['client@bahayhub.test', 'client123'],
-  agent: ['daniel@bahayhub.test', 'daniel123'],
-  admin: ['admin@bahayhub.test', 'admin123']
-}
-
 watch(role, () => { serverError.value = '' })
 watch(() => auth.user, u => {
   if (!u) return
   const dest = u.role === 'agent' ? '/agent' : u.role === 'admin' ? '/admin' : '/'
   router.replace((route.query.redirect as string) || dest)
 }, { immediate: true })
-
-function fill() { [form.email, form.password] = demo[role.value] }
 
 async function submit() {
   touched.email = touched.password = true
@@ -55,12 +47,12 @@ async function submit() {
     <div class="auth-copy">
       <p class="eyebrow">BahayHub · Butuan City</p>
       <h1>{{ cap(role) }} workspace sign-in.</h1>
-      <p>Sign in to your {{ cap(role) }} workspace. Account details are stored in this browser; this site does not provide secure account authentication.</p>
+      <p>Sign in to your {{ cap(role) }} workspace using your registered BahayHub account.</p>
       <ul>
         <li v-if="role === 'client'"><span class="tick"><Icon name="check" /></span>Save homes, request viewings, and review local offer drafts.</li>
         <li v-else-if="role === 'agent'"><span class="tick"><Icon name="check" /></span>Review your listings and incoming viewing requests.</li>
         <li v-else><span class="tick"><Icon name="check" /></span>Oversee listings, agents and client accounts in one place.</li>
-        <li><span class="tick"><Icon name="check" /></span>Manage profile preferences and document records stored in this browser.</li>
+        <li><span class="tick"><Icon name="check" /></span>Manage your profile preferences and account records.</li>
       </ul>
     </div>
 
@@ -70,7 +62,7 @@ async function submit() {
         <NuxtLink to="/signup" role="tab" aria-selected="false">Sign up</NuxtLink>
       </div>
     <div class="auth-card">
-      <p class="eyebrow">Browser-based sign-in</p>
+      <p class="eyebrow">BahayHub account</p>
       <h2>Sign in as {{ cap(role) }}</h2>
       <p class="role-hint">
         <template v-if="role === 'client'">Browse saved homes, manage viewing requests and offers.</template>
@@ -83,7 +75,7 @@ async function submit() {
       <form novalidate @submit.prevent="submit">
         <div class="form-row">
           <label for="email">Email</label>
-          <input id="email" v-model="form.email" type="email" class="input" placeholder="name@bahayhub.test" autocomplete="email" :aria-invalid="touched.email && !!errors.email" aria-describedby="email-err" @blur="touched.email = true" />
+          <input id="email" v-model="form.email" type="email" class="input" placeholder="name@example.com" autocomplete="email" :aria-invalid="touched.email && !!errors.email" aria-describedby="email-err" @blur="touched.email = true" />
           <Transition name="err"><p v-if="touched.email && errors.email" id="email-err" class="err" role="alert">{{ errors.email }}</p></Transition>
         </div>
         <div class="form-row">
@@ -98,17 +90,6 @@ async function submit() {
           <span v-if="loading" class="spinner" /><template v-else>Sign in to {{ cap(role) }} workspace</template>
         </button>
       </form>
-
-      <div class="cred">
-        <b>{{ cap(role) }} sign-in credentials (demo)</b>
-        {{ demo[role][0] }} / {{ demo[role][1] }} · <button type="button" @click="fill">Autofill</button>
-        <template v-if="role === 'agent'">
-          <div style="display:grid;gap:3px;margin-top:7px">
-            <span>John Mark Lugsanay: johnmark@bahayhub.test / johnmark123</span>
-            <span>Ace Nathaniel Magbanua: ace@bahayhub.test / ace123</span>
-          </div>
-        </template>
-      </div>
 
       <div class="row-between">
         <button type="button" @click="ui.toast('Password reset is not connected in this version.')">Forgot password?</button>
