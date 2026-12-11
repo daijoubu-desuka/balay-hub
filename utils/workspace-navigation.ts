@@ -5,14 +5,15 @@ export interface WorkspaceNavGroup { label: string; tabs: WorkspaceTab[] }
 const groupDefinitions: Record<WorkspaceRole, { label: string; ids: string[] }[]> = {
   agent: [
     { label: 'Workspace', ids: ['overview'] },
-    { label: 'Clients', ids: ['messages', 'appointments', 'offers'] },
-    { label: 'Listings', ids: ['listings'] },
+    { label: 'Clients', ids: ['messages', 'requests', 'appointments'] },
+    { label: 'Sales', ids: ['deals', 'offers', 'listings', 'commission', 'analytics'] },
     { label: 'Account', ids: ['verification', 'profile'] }
   ],
   admin: [
     { label: 'Workspace', ids: ['overview'] },
-    { label: 'Clients', ids: ['messages'] },
+    { label: 'Clients', ids: ['client-reqs', 'messages'] },
     { label: 'Operations', ids: ['agents', 'listing-review', 'appts-offers'] },
+    { label: 'Sales', ids: ['payments', 'commission', 'analytics'] },
     { label: 'Account', ids: ['verification', 'profile', 'activity'] }
   ]
 }
@@ -20,14 +21,20 @@ const groupDefinitions: Record<WorkspaceRole, { label: string; ids: string[] }[]
 export const workspaceTabIcons: Record<string, string> = {
   overview: 'grid',
   messages: 'chat',
+  requests: 'list',
   appointments: 'calendar',
+  deals: 'cash',
   offers: 'cash',
   listings: 'home',
+  commission: 'cash',
+  analytics: 'building',
   verification: 'shield',
   profile: 'user',
+  'client-reqs': 'list',
   agents: 'user',
   'listing-review': 'home',
   'appts-offers': 'calendar',
+  payments: 'cash',
   activity: 'clock'
 }
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { BuyerForm } from '~/composables/useValidators'
 
+// Buyer identity proof (sign-up step 2 and the resubmit form in My account). Demo: files are never uploaded.
 const props = defineProps<{ form: BuyerForm; show: boolean; prefix: string }>()
 const errors = computed(() => buyerErrors(props.form))
 const e = (k: string) => (props.show ? errors.value[k] : '')
@@ -25,6 +26,6 @@ async function pick(ev: Event) {
       <input :id="prefix + 'idp'" type="file" accept=".jpg,.jpeg,.png,.pdf" class="input x-file" :aria-invalid="!!e('idPhoto')" @change="pick" />
       <p v-if="e('idPhoto')" class="err" role="alert">{{ e('idPhoto') }}</p>
       <img v-if="form.idPhotoUrl" :src="form.idPhotoUrl" alt="Preview of your ID" class="x-prev" /></div>
-    <p class="x-muted x-span" style="font-size:12px">JPG, PNG or PDF up to 2 MB. Your ID photo is uploaded to BahayHub for verification review. Browsing homes never needs an account.</p>
+    <p class="x-muted x-span" style="font-size:12px">JPG, PNG or PDF up to 2 MB. Demo only: no real documents are uploaded or stored, only the file names stay in this browser. Browsing homes never needs an account.</p>
   </div>
 </template>

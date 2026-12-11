@@ -1,48 +1,24 @@
 import { defineStore } from 'pinia'
-import type { User } from '~/stores/auth'
-import { apiRequest } from '~/utils/api'
 
-export interface Notice {
-  id: string
-  type: string
-  title: string
-  body: string
-  createdAt: string
-  read: boolean
-  link: string
-}
+// `to`: 'admin' | 'agent' | 'client' (whole role) or 'name:<full name>' (one person)
+export interface Notice { id: string; type: string; title: string; body: string; createdAt: string; read: boolean; link: string; to: string }
 
-interface ApiNotice extends Omit<Notice, 'id'> {
-  id: number
-  link?: string | null
-}
-
-const mapNotice = (notice: ApiNotice): Notice => ({
-  ...notice,
-  id: String(notice.id),
-  link: notice.link || '/'
-})
+const seed = (): Notice[] => [] // starts empty: no pre-filled demo notices
 
 export const useNotifyStore = defineStore('notifications', {
-  state: () => ({ items: [] as Notice[], error: '' }),
+  state: () => ({
+    items: seed()
+  }),
   getters: {
-    forUser: s => (user: User | null) => user ? s.items : []
+    forUser: s => (u: { role: string; name: string } | null) =>
+      u ? s.items.filter(n => n.to === u.role || n.to === 'name:' + u.name).sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : []
   },
   actions: {
-    async load(token: string) {
-      const notices = await apiRequest<ApiNotice[]>('/notifications?limit=60', { token })
-      this.items = notices.map(mapNotice)
-      this.error = ''
+    push(n: Omit<Notice, 'id' | 'createdAt' | 'read'>) {
+      this.items.unshift({ ...n, id: 'n-' + Date.now() + Math.random().toString(36).slice(2, 5), createdAt: new Date().toISOString(), read: false })
+      this.items = this.items.slice(0, 60)
     },
-    async read(id: string, token: string) {
-      if (!/^\d+$/.test(id)) return
-      await apiRequest(`/notifications/${id}/read`, { method: 'PATCH', token })
-      const notice = this.items.find(item => item.id === id)
-      if (notice) notice.read = true
-    },
-    async readAll(token: string) {
-      await apiRequest('/notifications/read-all', { method: 'POST', token })
-      this.items.forEach(notice => { notice.read = true })
-    }
+    read(id: string) { const n = this.items.find(i => i.id === id); if (n) n.read = true },
+    readAll(u: { role: string; name: string }) { this.forUser(u).forEach(n => (n.read = true)) }
   }
 })

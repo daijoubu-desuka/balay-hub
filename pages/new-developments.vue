@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { unsplashSrcset } from '~/utils/unsplash'
-import { apiRequest } from '~/utils/api'
 
 useHead({
   title: 'New Developments in Butuan | BahayHub',
@@ -14,62 +13,35 @@ const heroImage = U('photo-1600585154340-be6161a56a0c', 1800)
 const heroSrcset = unsplashSrcset(heroImage, [640, 960, 1280, 1800])
 const hide = (e: Event) => ((e.target as HTMLImageElement).style.visibility = 'hidden')
 
-interface ApiDevelopment {
-  id: number
-  slug: string
-  name: string
-  developerName: string
-  projectType: string
-  stage: 'pre_selling' | 'ready_for_occupancy' | 'resale'
-  priceFrom: number | null
-  unitsTotal: number
-  phaseLabel: string | null
-  completionLabel: string | null
-  highlights: string[]
-  description: string | null
-  imageUrl: string | null
-  featured: boolean
-  location: string
-  listedUnits: number
-}
-
-const loading = ref(true)
-const loadError = ref('')
-const apiDevelopments = ref<ApiDevelopment[]>([])
-try {
-  apiDevelopments.value = await apiRequest<ApiDevelopment[]>('/developments?limit=50&page=1')
-} catch (error) {
-  loadError.value = error instanceof Error ? error.message : 'Development projects could not be loaded.'
-} finally {
-  loading.value = false
-}
-
-const stageLabel: Record<ApiDevelopment['stage'], string> = {
-  pre_selling: 'Pre-selling',
-  ready_for_occupancy: 'Ready for occupancy',
-  resale: 'Resale'
-}
-const money = (amount: number | null) => amount === null ? 'Not provided' : `₱${amount.toLocaleString('en-PH')}`
-const developments = computed(() => apiDevelopments.value.map((project, index) => ({
-  ...project,
-  developer: project.developerName,
-  type: project.projectType,
-  img: project.imageUrl || U(['photo-1564013799919-ab600027ffc6', 'photo-1545324418-cc1a3fa10c00', 'photo-1568605114967-8130f3a36994'][index % 3]),
-  units: project.unitsTotal,
-  phase: project.phaseLabel || stageLabel[project.stage],
-  price: money(project.priceFrom),
-  completion: project.completionLabel || 'Not provided',
-  status: stageLabel[project.stage],
-  hot: project.featured,
-  features: project.highlights,
-  description: project.description || 'No project description has been provided.'
-})))
-const stats = computed(() => [
-  { v: String(apiDevelopments.value.length), l: 'Listed projects' },
-  { v: apiDevelopments.value.reduce((n, d) => n + d.unitsTotal, 0).toLocaleString() + ' units', l: 'Across listed projects' },
-  { v: money(apiDevelopments.value.reduce<number | null>((min, d) => min === null ? d.priceFrom : d.priceFrom === null ? min : Math.min(min, d.priceFrom), null)), l: 'Starting price' },
-  { v: String(apiDevelopments.value.filter(d => d.stage === 'ready_for_occupancy').length), l: 'Ready for occupancy' }
-])
+const developments = [
+  {
+    id: 'nd1', name: 'Baan Riverside Residences', developer: 'Mindanao Homes Corp.',
+    location: 'Baan Riverside, Butuan City', type: 'Master-planned subdivision', img: U('photo-1564013799919-ab600027ffc6'),
+    units: 240, phase: 'Phase 2 · Pre-selling', price: 3.2, completion: 'Q4 2026', status: 'Pre-selling', hot: true,
+    features: ['Guarded entrance', 'Clubhouse and pool', 'Green parks', 'Underground drainage'],
+    description: 'A master-planned riverside community offering 240 lots and house-and-lot packages. Phase 1 is sold out; Phase 2 is open for reservation.'
+  },
+  {
+    id: 'nd2', name: 'J.C. Aquino Executive Lofts', developer: 'Northgate Realty',
+    location: 'J.C. Aquino Avenue, Butuan City', type: 'Mid-rise condominium', img: U('photo-1545324418-cc1a3fa10c00'),
+    units: 120, phase: 'Phase 1 · Turnover', price: 2.8, completion: 'Ready now', status: 'Ready for occupancy', hot: false,
+    features: ['24/7 CCTV', 'Rooftop lounge', 'Backup generator', 'Smart door locks'],
+    description: "Butuan's first mid-rise executive lofts on the city's commercial corridor. Studio to 2-bedroom units, fully fitted."
+  },
+  {
+    id: 'nd3', name: 'Villa Kananga Heights', developer: 'SunEast Properties',
+    location: 'Villa Kananga, Butuan City', type: 'Affordable subdivision', img: U('photo-1568605114967-8130f3a36994'),
+    units: 380, phase: 'Phase 3 · Open lots', price: 1.1, completion: 'Q2 2027', status: 'Pre-selling', hot: false,
+    features: ['Concrete road network', 'Solar street lights', "Children's playground", 'Community hall'],
+    description: 'Affordable house-and-lot packages in one of Butuan’s fastest-growing residential zones. Built for first-time owners and OFW investors.'
+  }
+]
+const stats = [
+  { v: String(developments.length), l: 'Active projects' },
+  { v: developments.reduce((n, d) => n + d.units, 0).toLocaleString() + ' units', l: 'Across all phases' },
+  { v: '₱' + Math.min(...developments.map(d => d.price)) + 'M', l: 'Starting price' },
+  { v: String(developments.filter(d => d.completion === 'Ready now').length), l: 'Ready for occupancy' }
+]
 
 const phases = [
   { title: 'Reservation', desc: 'Secure your unit with a reservation fee and lock in the pre-selling price.' },
@@ -98,7 +70,7 @@ function browseItem(name: string) { router.push({ path: '/browse', query: { q: n
         <nav class="ph-crumb" aria-label="Breadcrumb"><NuxtLink to="/">Home</NuxtLink><span>/</span><span>New Developments</span></nav>
         <p class="ph-eyebrow">New developments · Butuan City</p>
         <h1>Own a piece of Butuan’s future.</h1>
-        <p>Browse development projects currently published in the BahayHub property service.</p>
+        <p>Master-planned riverside communities, mid-rise executive lofts and affordable subdivisions — pre-selling and ready-for-occupancy projects shaping the city.</p>
         <div class="ph-hero-cta">
           <a href="#projects" class="btn btn-orange btn-lg">View projects</a>
           <button class="btn btn-lg ph-btn-glass" @click="browseAll">Browse all listings →</button>
@@ -117,13 +89,10 @@ function browseItem(name: string) { router.push({ path: '/browse', query: { q: n
         <div class="ph-head">
           <div>
             <p class="ph-kicker">Featured developments</p>
-            <h2>Development projects</h2>
-            <p>Project details and availability are provided by BahayHub’s property service.</p>
+            <h2>Projects open for reservation</h2>
+            <p>Pre-selling and ready-for-occupancy projects across Butuan City. Prices and availability are reviewed monthly.</p>
           </div>
         </div>
-        <p v-if="loadError" class="alert error" role="alert">{{ loadError }}</p>
-        <div v-if="loading" class="x-empty" aria-live="polite">Loading development projects…</div>
-        <div v-else-if="!developments.length && !loadError" class="x-empty" aria-live="polite">No development projects are currently listed.</div>
         <div class="ph-grid3">
           <article v-for="(d, i) in developments" :key="d.id" v-reveal="i" class="ph-card">
             <div class="ph-media">
@@ -132,7 +101,7 @@ function browseItem(name: string) { router.push({ path: '/browse', query: { q: n
                 <span class="ph-chip" :class="d.completion === 'Ready now' ? 'ok' : ''">{{ d.status }}</span>
                 <span v-if="d.hot" class="ph-chip hot">Selling fast</span>
               </div>
-              <div class="ph-on-photo"><small>Starting price</small><b>{{ d.price }}</b></div>
+              <div class="ph-on-photo"><small>Units from</small><b>₱{{ d.price }}M</b></div>
             </div>
             <div class="ph-body">
               <p class="ph-dev">{{ d.developer }}</p>
@@ -201,8 +170,8 @@ function browseItem(name: string) { router.push({ path: '/browse', query: { q: n
       <img :src="U('photo-1600607687939-ce8a6c25118c', 1800)" alt="" loading="lazy" @error="hide" />
       <div class="wrap ph-cta-in">
         <div>
-          <h2>Explore BahayHub listings</h2>
-          <p>Browse available properties and request a viewing directly through the connected service.</p>
+          <h2>Ready to reserve your unit?</h2>
+          <p>Browse every available listing, filter by budget and location, and send a viewing request to a verified agent.</p>
         </div>
         <button class="btn btn-orange btn-lg" @click="browseAll">Browse all listings →</button>
       </div>

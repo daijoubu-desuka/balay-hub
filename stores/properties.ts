@@ -1,137 +1,15 @@
 import { defineStore } from 'pinia'
-import { apiRequest } from '~/utils/api'
+// Listings ship with the app (small file). No request means no base-URL 404s and the data renders on the server too.
+import listingData from '~/public/data/properties.json'
 
 export interface Property {
   id: string; title: string; listing: 'sale' | 'rent'; type: string; price: number
   location: string; beds: number; baths: number; sqm: number; lot: number | null
-  stage: string; status: 'available' | 'reserved' | 'sold' | 'rented'; hoa: number; development: boolean
+  stage: string; status: 'available' | 'reserved'; hoa: number; development: boolean
   badge: string; tag: string; note: string | null; features: string[]
-  agent: { id: string; name: string; initials: string; prcVerified: boolean }; images: string[]; description: string; cta: string | null
-  moderationStatus?: string
-  moderationNote?: string | null
-  views?: number
-  inquiries?: number
-  createdAt?: string
+  agent: { name: string; initials: string }; images: string[]; description: string; cta: string | null
 }
-export interface Appointment {
-  id: number
-  propertyId: string
-  title: string
-  scheduledAt: string
-  notes: string
-  status: string
-  clientName: string
-  clientPhone: string
-  location: string
-}
-
-interface ApiAppointment {
-  id: number
-  propertyId: number
-  scheduledAt: string
-  notes?: string | null
-  status: string
-  property?: { title?: string; location?: string }
-  client?: { firstName?: string; lastName?: string; phone?: string | null }
-}
-
-const mapAppointment = (appointment: ApiAppointment): Appointment => {
-  const property = usePropertyStore().items.find(item => item.id === String(appointment.propertyId))
-  const status = appointment.status.charAt(0).toUpperCase() + appointment.status.slice(1)
-  return {
-    id: appointment.id,
-    propertyId: String(appointment.propertyId),
-    title: appointment.property?.title || property?.title || 'Property viewing',
-    scheduledAt: appointment.scheduledAt,
-    notes: appointment.notes || '',
-    status,
-    clientName: [appointment.client?.firstName, appointment.client?.lastName].filter(Boolean).join(' ') || 'Client',
-    clientPhone: appointment.client?.phone || '',
-    location: appointment.property?.location || property?.location || 'Butuan City'
-  }
-}
-
-interface ApiProperty {
-  id: number
-  slug: string
-  title: string
-  description: string
-  price: number
-  listingType: 'sale' | 'rent'
-  status: 'available' | 'reserved' | 'sold' | 'rented'
-  isNewDevelopment: boolean
-  turnoverStage?: 'pre_selling' | 'ready_for_occupancy' | 'resale' | null
-  bedrooms: number
-  bathrooms: number
-  floorAreaSqm?: number | null
-  lotAreaSqm?: number | null
-  hoaDuesPerSqm?: number | null
-  tagline?: string | null
-  badge?: string | null
-  location: string
-  isFavorite?: boolean
-  agent: { id: number; name: string; initials?: string; prcVerified?: boolean }
-  type: { key: string; name: string }
-  amenities: { name: string }[]
-  primaryImageUrl?: string | null
-  images: { imageUrl: string }[]
-  moderationStatus?: string
-  moderationNote?: string | null
-  viewCount?: number
-  inquiryCount?: number
-  createdAt?: string
-}
-
-export interface PropertyType {
-  id: number
-  name: string
-  key: string
-}
-
-const mapProperty = (property: ApiProperty): Property => {
-  const imageList = property.images.map(image => image.imageUrl).filter(Boolean)
-  if (!imageList.length && property.primaryImageUrl) imageList.push(property.primaryImageUrl)
-  const stage = property.turnoverStage === 'pre_selling'
-    ? 'pre-selling'
-    : property.turnoverStage === 'ready_for_occupancy'
-      ? 'rfo'
-      : 'resale'
-
-  return {
-    id: String(property.id),
-    title: property.title,
-    listing: property.listingType,
-    type: property.type.key,
-    price: property.price,
-    location: property.location,
-    beds: property.bedrooms,
-    baths: property.bathrooms,
-    sqm: property.floorAreaSqm ?? 0,
-    lot: property.lotAreaSqm ?? null,
-    stage,
-    status: property.status,
-    hoa: property.hoaDuesPerSqm ?? 0,
-    development: property.isNewDevelopment,
-    badge: property.badge || (property.isNewDevelopment ? 'New development' : ''),
-    tag: property.tagline || '',
-    note: null,
-    features: property.amenities.map(amenity => amenity.name),
-    agent: {
-      id: String(property.agent.id),
-      name: property.agent.name,
-      initials: property.agent.initials || property.agent.name.split(/\s+/).map(part => part[0]).slice(0, 2).join('').toUpperCase(),
-      prcVerified: !!property.agent.prcVerified
-    },
-    images: imageList,
-    description: property.description,
-    cta: null,
-    moderationStatus: property.moderationStatus,
-    moderationNote: property.moderationNote,
-    views: property.viewCount ?? 0,
-    inquiries: property.inquiryCount ?? 0,
-    createdAt: property.createdAt
-  }
-}
+export interface Inquiry { id: number; propertyId: string; title: string; name: string; email: string; phone: string; date: string; message: string; sent: string }
 
 export const BOUNDS = {
   sale: { min: 1_000_000, max: 100_000_000, step: 500_000 },
@@ -154,14 +32,11 @@ const freshFilters = (mode: 'sale' | 'rent' = 'sale') => ({
   hoaMax: 0
 })
 
+export const SAVED_KEY = 'bahayhub_saved'
+
 export const usePropertyStore = defineStore('properties', {
   state: () => ({
     items: [] as Property[],
-    myListings: [] as Property[],
-    reviewQueue: [] as Property[],
-    propertyTypes: [] as PropertyType[],
-    listingsError: '',
-    reviewQueueError: '',
     loaded: false,
     loading: false,
     error: '' as string,
@@ -172,7 +47,7 @@ export const usePropertyStore = defineStore('properties', {
     page: 1,
     pageSize: 6,
     saved: [] as string[],
-    appointments: [] as Appointment[]
+    inquiries: [] as Inquiry[]
   }),
   getters: {
     bounds: s => BOUNDS[s.filters.mode],
@@ -233,99 +108,33 @@ export const usePropertyStore = defineStore('properties', {
   },
   actions: {
     async load() {
-      if (this.loaded || this.loading || import.meta.server) return
+      if ((this.loaded && this.items.length) || this.loading) return
       this.loading = true
       this.error = ''
       try {
-        const data = await apiRequest<ApiProperty[]>('/properties?limit=50&page=1', {
-          token: useAuthStore().accessToken || undefined
-        })
-        this.items = data.map(mapProperty)
+        const base = JSON.parse(JSON.stringify(listingData)) as Property[] // own copy, never the shared module data
+        const published = useOwnerListingStore().items.flatMap(submission =>
+          submission.status === 'Published' && submission.publishedProperty ? [submission.publishedProperty] : [])
+        this.items = [...base, ...published]
         this.loaded = true
-      } catch (error) {
-        this.error = error instanceof Error ? error.message : 'We could not load properties from the server.'
-      } finally {
-        this.loading = false
+      } catch {
+        this.error = 'We could not load the property list. Please reload the page and try again.'
       }
+      this.loading = false
     },
-    async loadMine(token: string) {
-      if (!token || import.meta.server) return
-      this.listingsError = ''
+    syncOwnerListings() {
+      if (!this.loaded) return
+      const base = this.items.filter(property => !property.id.startsWith('owner-listing-'))
+      const published = useOwnerListingStore().items.flatMap(submission =>
+        submission.status === 'Published' && submission.publishedProperty ? [submission.publishedProperty] : [])
+      this.items = [...base, ...published]
+    },
+    retry() { this.loaded = false; return this.load() },
+    hydrateLocal() {
       try {
-        const data = await apiRequest<ApiProperty[]>('/properties/mine?limit=50&page=1', { token })
-        this.myListings = data.map(mapProperty)
-      } catch (error) {
-        this.listingsError = error instanceof Error ? error.message : 'Your listings could not be loaded.'
-      }
-    },
-    async loadReviewQueue(token: string) {
-      if (!token || import.meta.server) return
-      this.reviewQueueError = ''
-      try {
-        const data = await apiRequest<ApiProperty[]>('/properties/review-queue?limit=50&page=1&moderationStatus=awaiting_review', { token })
-        this.reviewQueue = data.map(mapProperty)
-      } catch (error) {
-        this.reviewQueueError = error instanceof Error ? error.message : 'The listing review queue could not be loaded.'
-      }
-    },
-    async moderateListing(id: string, status: 'published' | 'needs_revision' | 'rejected', note: string, token: string) {
-      await apiRequest(`/properties/${encodeURIComponent(id)}/moderation`, {
-        method: 'PATCH',
-        token,
-        body: { status, ...(note.trim() ? { note: note.trim() } : {}) }
-      })
-      this.reviewQueue = this.reviewQueue.filter(property => property.id !== id)
-    },
-    async loadPropertyTypes(token: string) {
-      if (!token || import.meta.server || this.propertyTypes.length) return
-      this.propertyTypes = await apiRequest<PropertyType[]>('/property-types', { token })
-    },
-    async createListing(input: {
-      title: string
-      description: string
-      price: number
-      listingType: 'sale' | 'rent'
-      typeId: number
-      bedrooms: number
-      bathrooms: number
-      floorAreaSqm?: number
-      address: { street: string; barangay: string; locality: string; city: string }
-      saveAsDraft: boolean
-    }, token: string) {
-      const property = await apiRequest<ApiProperty>('/properties', { method: 'POST', token, body: input })
-      const mapped = mapProperty(property)
-      this.myListings.unshift(mapped)
-      return mapped
-    },
-    async submitListing(id: string, token: string) {
-      await apiRequest(`/properties/${encodeURIComponent(id)}/submit`, { method: 'POST', token })
-      await this.loadMine(token)
-      if (this.listingsError) throw new Error(`The listing was submitted, but the latest status could not be loaded: ${this.listingsError}`)
-    },
-    async loadFavorites(token: string) {
-      if (!token || import.meta.server) return
-      const favorites = await apiRequest<Array<{ propertyId: number }>>('/favorites', { token })
-      this.saved = favorites.map(favorite => String(favorite.propertyId))
-    },
-    async loadAppointments(token: string) {
-      if (!token || import.meta.server) return
-      const appointments = await apiRequest<ApiAppointment[]>('/appointments?limit=50&page=1', { token })
-      this.appointments = appointments.map(mapAppointment)
-    },
-    async updateAppointment(id: number, status: 'confirmed' | 'completed', token: string) {
-      const appointment = await apiRequest<ApiAppointment>(`/appointments/${id}`, {
-        method: 'PATCH',
-        token,
-        body: { status }
-      })
-      const mapped = mapAppointment(appointment)
-      const index = this.appointments.findIndex(item => item.id === id)
-      if (index >= 0) this.appointments.splice(index, 1, mapped)
-      else this.appointments.unshift(mapped)
-    },
-    retry() {
-      this.loaded = false
-      return this.load()
+        this.saved = JSON.parse(localStorage.getItem(SAVED_KEY) || '[]')
+        this.inquiries = JSON.parse(localStorage.getItem('bahayhub_inquiries') || '[]')
+      } catch { /* ignore */ }
     },
     applyPreset(p: { mode?: 'sale' | 'rent'; type?: string; developmentOnly?: boolean }) {
       this.preset = { mode: p.mode || 'sale', type: p.type || 'all', developmentOnly: !!p.developmentOnly }
@@ -356,18 +165,20 @@ export const usePropertyStore = defineStore('properties', {
       else if (key.startsWith('stage:')) f.stages = f.stages.filter(s => s !== key.slice(6))
       this.page = 1
     },
-    async toggleSaved(id: string) {
-      const auth = useAuthStore()
-      if (!auth.accessToken || !/^\d+$/.test(id)) throw new Error('Sign in to save properties.')
-      if (this.saved.includes(id)) {
-        await apiRequest(`/favorites/${id}`, { method: 'DELETE', token: auth.accessToken })
-        this.saved = this.saved.filter(savedId => savedId !== id)
-        return false
-      }
-
-      await apiRequest('/favorites', { method: 'POST', token: auth.accessToken, body: { propertyId: Number(id) } })
-      this.saved = [...this.saved, id]
-      return true
+    toggleSaved(id: string) {
+      this.saved = this.saved.includes(id) ? this.saved.filter(s => s !== id) : [...this.saved, id]
+      localStorage.setItem(SAVED_KEY, JSON.stringify(this.saved))
+      return this.saved.includes(id)
+    },
+    addInquiry(i: Omit<Inquiry, 'id' | 'sent'>): Inquiry {
+      const inquiry = { ...i, id: Date.now(), sent: new Date().toISOString() }
+      this.inquiries.unshift(inquiry)
+      localStorage.setItem('bahayhub_inquiries', JSON.stringify(this.inquiries))
+      return inquiry
+    },
+    removeInquiry(id: number) {
+      this.inquiries = this.inquiries.filter(i => i.id !== id)
+      localStorage.setItem('bahayhub_inquiries', JSON.stringify(this.inquiries))
     }
   }
 })

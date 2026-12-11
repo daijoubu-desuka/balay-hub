@@ -1,30 +1,11 @@
-const apiBase = process.env.NUXT_PUBLIC_API_BASE || 'https://bahayhub-backend-zj5f.onrender.com/api'
+// Agent profile pages are client-rendered, so list them here to get a real page per agent on static hosting.
+const slug = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+const agentRoutes = ['Daniel Bantillo', 'John Mark Lugsanay', 'Ace Nathaniel Magbanua'].map(n => `/agents/${slug(n)}`)
 
-async function getAgentRoutes() {
-  try {
-    const response = await fetch(`${apiBase.replace(/\/$/, '')}/agents?limit=50&page=1`)
-    if (!response.ok) throw new Error(`Agent directory returned ${response.status}.`)
-    const payload = await response.json() as { data?: Array<{ slug?: string }> }
-    return (payload.data ?? [])
-      .filter((agent): agent is { slug: string } => typeof agent.slug === 'string' && !!agent.slug)
-      .map(agent => `/agents/${agent.slug}`)
-  } catch (error) {
-    console.warn('[prerender] Could not fetch agent profile routes:', error)
-    return []
-  }
-}
 
-export default defineNuxtConfig(async () => {
-  const agentRoutes = await getAgentRoutes()
-  return {
+export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: false },
-
-  runtimeConfig: {
-    public: {
-      apiBase
-    }
-  },
 
   modules: ['@pinia/nuxt'],
   pinia: { storesDirs: ['./stores/**'] },
@@ -39,7 +20,8 @@ export default defineNuxtConfig(async () => {
     '/admin': { ssr: false },
     '/messages': { ssr: false },
     '/agents': { ssr: false },
-    '/agents/**': { ssr: false }
+    '/agents/**': { ssr: false },
+    '/data/**': { static: true }
   },
 
   nitro: {
@@ -105,6 +87,5 @@ export default defineNuxtConfig(async () => {
 
     pageTransition: { name: 'page', mode: 'out-in' },
     layoutTransition: { name: 'page', mode: 'out-in' }
-  }
   }
 })

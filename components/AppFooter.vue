@@ -17,7 +17,7 @@ function isCurrentExplorePage(path: string, query?: string) {
       <div class="foot-grid">
         <div class="foot-brand">
           <NuxtLink to="/" aria-label="BahayHub home" :aria-current="isCurrentExplorePage('/') ? 'page' : undefined"><Logo :size="28" /></NuxtLink>
-          <p>Property listings and account services for Butuan City, powered by BahayHub.</p>
+          <p>Browser-based property service for Butuan City. Listings and accounts stay on this device.</p>
           <span class="local"><Icon name="shield" /> BUTUAN CITY · LOCAL SERVICE</span>
         </div>
         <div>

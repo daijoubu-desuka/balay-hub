@@ -1,9 +1,21 @@
+// Demo faces for seeded accounts (stock portraits). Real uploads replace them.
+const P = (g: 'men' | 'women', n: number) => `https://randomuser.me/api/portraits/${g}/${n}.jpg`
+export const DEMO_FACES: Record<string, string> = {
+  'u-client': P('men', 52),
+  'seed-dan': P('men', 46),
+  'seed-jm': P('men', 32),
+  'seed-ace': P('men', 22),
+  'u-admin': P('men', 12)
+}
+
+// Face for any user id: their profile photo, else an agent's 2x2 photo, else the demo portrait, else '' (initials)
 export function useFace() {
   const profiles = useProfileStore()
   const creds = useCredentialStore()
-  return (id?: string) => (id ? profiles.of(id).photo || creds.of(id)?.photoUrl || '' : '')
+  return (id?: string) => (id ? profiles.of(id).photo || creds.of(id)?.photoUrl || DEMO_FACES[id] || '' : '')
 }
 
+// Shrinks an uploaded image to a small JPEG data URL so it fits in localStorage (PDFs give '').
 export function toThumb(file: File | null, max = 480): Promise<string> {
   if (!file || !file.type.startsWith('image/')) return Promise.resolve('')
   return new Promise(resolve => {

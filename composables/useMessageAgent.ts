@@ -1,11 +1,12 @@
-// Open a server-backed conversation about a listing.
+// "Message agent": opens or creates a thread tied to a property, then goes to the Messages page.
+// Agents without a BahayHub login fall back to Daniel's demo agent account.
 export function useMessageAgent() {
   const auth = useAuthStore()
   const msgs = useMessageStore()
   const ui = useUiStore()
   const router = useRouter()
   const route = useRoute()
-  return async (prop?: { id: string; title: string } | null, target?: { id: string; name: string; role: 'agent' | 'admin' }) => {
+  return (prop?: { id: string; title: string } | null, agentId = 'seed-dan') => {
     const u = auth.user
     if (!u) {
       ui.toast('Please log in to message an agent.')
@@ -15,20 +16,10 @@ export function useMessageAgent() {
       ui.toast('Verify your identity first to message agents. See My account.', 'error')
       return router.push('/account')
     }
-    if (!target) {
-      ui.toast('The assigned agent could not be found.', 'error')
-      return
-    }
-    try {
-      const id = await msgs.open(
-        { id: u.id, name: u.name, role: u.role },
-        target,
-        auth.accessToken,
-        prop ?? undefined
-      )
-      router.push({ path: '/messages', query: { t: id } })
-    } catch (error) {
-      ui.toast(error instanceof Error ? error.message : 'The conversation could not be opened.', 'error')
-    }
+    const agent = auth.users.find(x => x.id === agentId && x.role === 'agent') ?? auth.users.find(x => x.id === 'seed-dan')
+    if (!agent) return
+    const id = msgs.open({ id: u.id, name: u.name, role: u.role }, { id: agent.id, name: agent.name, role: 'agent' }, prop ?? undefined)
+    if (!id) return ui.toast('Only clients can message an agent about a property.', 'error')
+    router.push({ path: '/messages', query: { t: id } })
   }
 }

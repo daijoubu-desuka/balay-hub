@@ -3,6 +3,7 @@
 const auth = useAuthStore()
 const ids = useIdCheckStore()
 const creds = useCredentialStore()
+const pay = usePaymentStore()
 const dismissed = ref<string[]>([])
 
 type Notice = { key: string; tone: 'info' | 'warn' | 'bad' | 'ok'; title: string; text: string; to: string; cta: string }
@@ -26,8 +27,9 @@ const notice = computed<Notice | null>(() => {
     if (days <= 60) return { key: 'a-soon', tone: 'warn', title: `PRC license expires in ${days} days`, text: 'Submit your renewal early to avoid a pause in listings.', to: '/agent?tab=verification', cta: 'Renew' }
     return null
   }
-  const prc = creds.pendingCredentialsCount, buyers = ids.pendingIdChecksCount
+  const prc = creds.pendingCount, buyers = ids.pendingCount, payments = pay.items.filter(p => p.status === 'Pending').length
   if (prc + buyers) return { key: `ad-${prc}-${buyers}`, tone: 'warn', title: `${prc + buyers} verification${prc + buyers === 1 ? '' : 's'} waiting`, text: `${prc} PRC license${prc === 1 ? '' : 's'} and ${buyers} buyer ID${buyers === 1 ? '' : 's'} need a decision.`, to: '/admin?tab=verification', cta: 'Review' }
+  if (payments) return { key: `ad-pay-${payments}`, tone: 'info', title: `${payments} payment${payments === 1 ? '' : 's'} pending`, text: 'Mark them Paid or Refunded so commission totals stay right.', to: '/admin?tab=payments', cta: 'Open log' }
   return null
 })
 </script>

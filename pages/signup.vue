@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Role } from '~/stores/auth'
-import { apiRequest } from '~/utils/api'
+import { removePrcEvidence, savePrcEvidence, type PrcEvidenceRefs } from '~/composables/useCredentialEvidence'
 
 definePageMeta({ layout: 'auth' })
 useHead({ title: 'Sign up | BahayHub Butuan' })
@@ -8,6 +8,8 @@ useHead({ title: 'Sign up | BahayHub Butuan' })
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
+const creds = useCredentialStore()
+const ids = useIdCheckStore()
 const ui = useUiStore()
 
 const form = reactive({ name: '', email: '', password: '', confirm: '', role: (route.query.role === 'agent' ? 'agent' : 'client') as Role, terms: false })
@@ -21,8 +23,6 @@ const serverError = ref('')
 const success = ref(false)
 const createdName = ref('')
 const createdRole = ref<Role>('client')
-const verificationUploaded = ref(false)
-const verificationError = ref('')
 
 const COPY = {
   client: {
@@ -76,82 +76,36 @@ async function next() {
   if (Object.keys(stepErrors.value).length) { ui.toast('Please fix the highlighted fields.', 'error'); return }
   if (!last.value) { step.value++; return }
   loading.value = true
-  const verification = isAgent.value
-    ? {
-        prcLicenseNo: prc.no,
-        licenseType: prc.type,
-        expiryDate: prc.expiry,
-        yearsExperience: Number(prc.years),
-        areasServed: prc.areas.trim(),
-        tin: prc.tin.replace(/\D/g, ''),
-        licenseConsent: prc.consent,
-        ...(prc.type === 'Salesperson' ? { supervisingBroker: prc.broker.trim() } : {})
-      }
-    : {
-        idType: buyer.idType,
-        idNumber: buyer.idNumber.replace(/[\s-]/g, ''),
-        idConsent: form.terms
-      }
-  const res = await auth.signup({
-    name: form.name,
-    email: form.email,
-    password: form.password,
-    role: form.role,
-    phone: isAgent.value ? '' : buyer.phone,
-    verification
-  })
+  let evidence: PrcEvidenceRefs | undefined
+  if (isAgent.value) {
+    try {
+      evidence = await savePrcEvidence(`signup-${Date.now()}-${Math.random().toString(36).slice(2)}`, prc)
+    } catch {
+      loading.value = false
+      serverError.value = 'Your documents could not be saved in this browser. Check available storage and try again.'
+      ui.toast(serverError.value, 'error')
+      return
+    }
+  }
+  const res = await auth.signup({ name: form.name, email: form.email, password: form.password, role: form.role })
   loading.value = false
   if (!res.ok) {
-    serverError.value = res.error || 'Could not create the account.'; step.value = 1; return
-  }
-
-  verificationUploaded.value = false
-  verificationError.value = ''
-  const login = await auth.login(form.email, form.password, form.role)
-  if (login.ok) {
-    try {
-      const body = new FormData()
-      if (isAgent.value) {
-        body.set('prcLicenseNo', prc.no)
-        body.set('licenseType', prc.type)
-        body.set('expiryDate', prc.expiry)
-        body.set('yearsExperience', prc.years)
-        body.set('areasServed', prc.areas.trim())
-        if (prc.type === 'Salesperson') body.set('supervisingBroker', prc.broker.trim())
-        body.set('tin', prc.tin.replace(/\D/g, ''))
-        body.set('licenseConsent', String(prc.consent))
-        body.set('dataConsent', String(form.terms))
-        body.set('license', prc.file!)
-        body.set('gov_id', prc.docs.govId!)
-        body.set('resume', prc.docs.resume!)
-        body.set('nbi', prc.docs.nbi!)
-        body.set('photo', prc.docs.photo!)
-        body.set('ptr', prc.docs.ptr!)
-        if (prc.docs.cpd) body.set('cpd', prc.docs.cpd)
-        if (prc.docs.org) body.set('org', prc.docs.org)
-        await apiRequest('/verification/agent/me', { method: 'PUT', token: auth.accessToken, body })
-      } else {
-        body.set('phone', buyer.phone.replace(/[\s-]/g, ''))
-        body.set('idType', buyer.idType)
-        body.set('idNumber', buyer.idNumber.replace(/[\s-]/g, ''))
-        body.set('idConsent', String(form.terms))
-        body.set('idPhoto', buyer.idPhoto!)
-        await apiRequest('/verification/buyer/me', { method: 'PUT', token: auth.accessToken, body })
-      }
-      verificationUploaded.value = true
-    } catch (error) {
-      verificationError.value = error instanceof Error ? error.message : 'Your verification documents could not be uploaded.'
-    } finally {
+    if (evidence) {
       try {
-        await auth.logout()
-      } catch (error) {
-        verificationError.value = [verificationError.value, error instanceof Error ? error.message : 'The temporary session could not be closed.'].filter(Boolean).join(' ')
+        await removePrcEvidence(evidence)
+      } catch {
+        serverError.value = `${res.error || 'Could not create the account.'} Temporary document copies could not be cleared from this browser.`
+        step.value = 1
+        return
       }
     }
-  } else {
-    verificationError.value = login.error || 'Your account was created, but the verification documents were not uploaded.'
+    serverError.value = res.error || 'Could not create the account.'; step.value = 1; return
   }
-
+  // new accounts start as "Pending review" until an admin verifies the documents
+  if (res.id) {
+    if (isAgent.value && evidence) creds.submit({ agentId: res.id, fullName: form.name.trim(), ...credFrom(prc, evidence) })
+    else ids.submit(res.id, form.name.trim(), buyer)
+  }
   createdName.value = form.name.trim().split(' ')[0]
   createdRole.value = form.role
   success.value = true
@@ -179,10 +133,8 @@ async function next() {
         <div v-if="success" class="auth-card" style="text-align:center;padding:40px 32px">
           <p class="eyebrow" style="color:var(--green,#16a34a)">Account created</p>
           <h2 style="margin-bottom:10px">Welcome, {{ createdName }}!</h2>
-          <p style="color:var(--muted);margin-bottom:8px">Your <strong>{{ createdRole }}</strong> account has been created<span v-if="verificationUploaded"> and your documents are <strong>pending review</strong></span>.</p>
-          <p v-if="verificationError" class="alert error" role="alert">{{ verificationError }}</p>
-          <p v-else-if="!verificationUploaded" class="alert error" role="alert">Your verification documents still need to be submitted after you sign in.</p>
-          <p style="color:var(--muted);font-size:14px;margin-bottom:28px">Sign in to continue and check your application status.</p>
+          <p style="color:var(--muted);margin-bottom:8px">Your <strong>{{ createdRole }}</strong> account is saved and its documents are <strong>pending review</strong> by an admin.</p>
+          <p style="color:var(--muted);font-size:14px;margin-bottom:28px">Please sign in to continue. You can check the review status after you log in.</p>
           <NuxtLink :to="{ path: '/login', query: { role: createdRole } }" class="btn btn-navy btn-lg" style="width:100%;justify-content:center">Sign in to your account →</NuxtLink>
         </div>
 
@@ -251,7 +203,7 @@ async function next() {
                   <PrcFields v-if="isAgent" :form="prc" :show="!!touched.s3" prefix="su-" part="docs" />
                   <BuyerFields v-else :form="buyer" :show="!!touched.s2" prefix="su-" />
                   <div class="form-row" style="margin-top:6px">
-                    <label class="check" style="font-weight:500"><input v-model="form.terms" type="checkbox" /><i class="box"><Icon name="check" /></i><span>I confirm these details are mine and consent to BahayHub processing them for account and verification review.</span></label>
+                    <label class="check" style="font-weight:500"><input v-model="form.terms" type="checkbox" /><i class="box"><Icon name="check" /></i><span>I confirm these details are mine and understand this demo stores them in this browser only.</span></label>
                     <p v-if="touched['s' + step] && termsErr" class="err" role="alert">{{ termsErr }}</p>
                   </div>
                 </div>

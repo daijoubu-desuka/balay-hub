@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { apiRequest } from '~/utils/api'
-
 // Profile card for every role: change or remove the photo, phone, title and a short "about".
 const auth = useAuthStore()
 const profiles = useProfileStore()
@@ -15,8 +13,7 @@ reset()
 const touched = ref(false)
 const photoErr = ref('')
 const fileIn = ref<HTMLInputElement | null>(null)
-const photoFile = ref<File | null>(null)
-const shown = computed(() => form.photo || (p.value.photo ? '' : face(auth.user!.id)))
+const shown = computed(() => form.photo || (p.value.photo ? '' : face(auth.user!.id))) // demo portrait until they pick one
 const errors = computed(() => {
   const e: Record<string, string> = {}
   if (form.phone && !isPhone(form.phone)) e.phone = 'Use a PH mobile number, for example 09171234567.'
@@ -30,52 +27,18 @@ async function pick(e: Event) {
   photoErr.value = ''
   const f = (e.target as HTMLInputElement).files?.[0]
   if (!f) return
-  if (!['image/jpeg', 'image/png'].includes(f.type)) { photoErr.value = 'Use a JPG or PNG image.'; return }
-  if (f.size > 2 * 1024 * 1024) { photoErr.value = 'The photo must be 2 MB or smaller.'; return }
-  if (form.photo.startsWith('blob:')) URL.revokeObjectURL(form.photo)
-  photoFile.value = f
-  form.photo = URL.createObjectURL(f)
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) { photoErr.value = 'Use a JPG, PNG or WebP image.'; return }
+  if (f.size > 5 * 1024 * 1024) { photoErr.value = 'The photo must be 5 MB or smaller.'; return }
+  form.photo = await toThumb(f, 320)
 }
-async function save() {
+function save() {
   touched.value = true
   if (Object.keys(errors.value).length) { ui.toast('Please fix the highlighted fields.', 'error'); return }
-  try {
-    if (photoFile.value) {
-      const body = new FormData()
-      body.append('file', photoFile.value)
-      const result = await apiRequest<{ photoUrl?: string | null }>('/users/me/photo', {
-        method: 'POST',
-        token: auth.accessToken,
-        body
-      })
-      auth.user!.photoUrl = result.photoUrl || null
-      form.photo = result.photoUrl || ''
-      photoFile.value = null
-    } else if (!form.photo && auth.user?.photoUrl) {
-      const result = await apiRequest<{ photoUrl?: string | null }>('/users/me/photo', {
-        method: 'DELETE',
-        token: auth.accessToken
-      })
-      auth.user.photoUrl = result.photoUrl || null
-    }
-
-    const saved = await profiles.save(auth.user!, {
-      ...form,
-      photo: auth.user?.photoUrl || '',
-      phone: form.phone.replace(/[\s-]/g, '')
-    }, auth.accessToken)
-    if (!saved) ui.toast('Nothing to save yet.')
-    else ui.toast('Profile updated.', 'success')
-    reset()
-    touched.value = false
-  } catch (error) {
-    ui.toast(error instanceof Error ? error.message : 'Your profile could not be updated.', 'error')
-  }
+  // the "Profile updated" notice (and its toast) comes from the store
+  if (!profiles.save(auth.user!, { ...form, phone: form.phone.replace(/[\s-]/g, '') })) ui.toast('Nothing to save yet.')
+  touched.value = false
 }
 const roleLabel = { client: 'Client', agent: 'Agent', admin: 'Administrator' }
-onBeforeUnmount(() => {
-  if (form.photo.startsWith('blob:')) URL.revokeObjectURL(form.photo)
-})
 </script>
 
 <template>
@@ -109,7 +72,7 @@ onBeforeUnmount(() => {
         <textarea id="pf-about" v-model="form.about" class="input" rows="3" style="height:auto;padding:10px 14px" :aria-invalid="touched && !!errors.about" />
         <small class="x-muted">{{ form.about.length }}/280</small>
         <p v-if="touched && errors.about" class="err" role="alert">{{ errors.about }}</p></div>
-      <p class="x-muted x-span" style="font-size:12px">Your name and email can’t be changed here. Profile changes are saved to your BahayHub account.</p>
+      <p class="x-muted x-span" style="font-size:12px">Your name and email can’t be changed here. Photos are kept in this browser only.</p>
       <div class="x-span" style="display:flex;gap:10px">
         <button class="btn btn-orange" :disabled="!dirty">Save profile</button>
         <button v-if="dirty" type="button" class="btn btn-ghost" @click="reset">Discard changes</button>

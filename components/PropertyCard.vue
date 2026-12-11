@@ -11,7 +11,7 @@ const route = useRoute()
 
 const failed = ref(false)
 const imgEl = ref<HTMLImageElement | null>(null)
-const imageSrcset = computed(() => p.item.images[0] ? unsplashSrcset(p.item.images[0], [480, 720, 1000]) : undefined)
+const imageSrcset = computed(() => unsplashSrcset(p.item.images[0], [480, 720, 1000]))
 onMounted(() => {
   // the image may have failed before hydration attached the error handler
   if (imgEl.value && imgEl.value.complete && imgEl.value.naturalWidth === 0) failed.value = true
@@ -19,6 +19,7 @@ onMounted(() => {
 const pop = ref(false)
 const isSaved = computed(() => store.saved.includes(p.item.id))
 
+const creds = useCredentialStore()
 const iconFor = (f: string) => {
   const s = f.toLowerCase()
   if (s.includes('pool')) return 'pool'
@@ -29,20 +30,16 @@ const iconFor = (f: string) => {
   return 'check'
 }
 
-async function toggle() {
+function toggle() {
   if (!auth.isLoggedIn) {
     ui.toast('Please log in to save homes.', 'info')
     router.push({ path: '/login', query: { redirect: route.fullPath } })
     return
   }
-  try {
-    const now = await store.toggleSaved(p.item.id)
-    pop.value = true
-    setTimeout(() => (pop.value = false), 400)
-    ui.toast(now ? 'Saved to your homes.' : 'Removed from saved homes.', now ? 'success' : 'info')
-  } catch (error) {
-    ui.toast(error instanceof Error ? error.message : 'The property could not be saved.', 'error')
-  }
+  const now = store.toggleSaved(p.item.id)
+  pop.value = true
+  setTimeout(() => (pop.value = false), 400)
+  ui.toast(now ? 'Saved to your homes.' : 'Removed from saved homes.', now ? 'success' : 'info')
 }
 </script>
 
@@ -50,7 +47,7 @@ async function toggle() {
   <article class="card">
     <div class="card-media">
       <NuxtLink :to="`/property/${item.id}`" :aria-label="`View ${item.title}`" style="display:block;width:100%;height:100%">
-        <img v-if="!failed && item.images[0]" ref="imgEl" :src="item.images[0]" :srcset="imageSrcset" sizes="(max-width: 680px) 100vw, (max-width: 980px) 50vw, 33vw" width="1000" height="563" decoding="async" :alt="`${item.title} in ${item.location}, Butuan City`" loading="lazy" @error="failed = true" />
+        <img v-if="!failed" ref="imgEl" :src="item.images[0]" :srcset="imageSrcset" sizes="(max-width: 680px) 100vw, (max-width: 980px) 50vw, 33vw" width="1000" height="563" decoding="async" :alt="`${item.title} in ${item.location}, Butuan City`" loading="lazy" @error="failed = true" />
         <div v-else class="img-fallback"><Icon name="home" /></div>
       </NuxtLink>
       <div class="badges">
@@ -80,7 +77,7 @@ async function toggle() {
       <div class="card-foot">
         <div class="agent">
           <span class="avatar" aria-hidden="true">{{ item.agent.initials }}</span>
-          <div><NuxtLink :to="`/agents/${agentSlug(item.agent.name)}`" class="x-agent-link"><b>{{ item.agent.name }}</b></NuxtLink><VerifiedBadge v-if="item.agent.prcVerified" /><small v-else>Contact unverified</small></div>
+          <div><NuxtLink :to="`/agents/${agentSlug(item.agent.name)}`" class="x-agent-link"><b>{{ item.agent.name }}</b></NuxtLink><VerifiedBadge v-if="creds.isVerifiedName(item.agent.name)" /><small v-else>Contact unverified</small></div>
         </div>
         <NuxtLink :to="`/property/${item.id}`" class="btn btn-sm" :class="item.cta ? 'btn-soft' : 'btn-navy'">{{ item.cta || 'View Details' }}</NuxtLink>
       </div>

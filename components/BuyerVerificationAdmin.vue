@@ -1,6 +1,5 @@
 <script setup lang="ts">
 const ids = useIdCheckStore()
-const auth = useAuthStore()
 const face = useFace()
 const ui = useUiStore()
 useFocusRow()
@@ -8,31 +7,12 @@ const rejecting = ref('')
 const reason = ref('')
 const err = ref('')
 
-onMounted(async () => {
-  try {
-    await ids.loadQueue(auth.accessToken)
-  } catch (error) {
-    ui.toast(error instanceof Error ? error.message : 'The buyer verification queue could not be loaded.', 'error')
-  }
-})
-
-async function approve(c: { userId: string; fullName: string }) {
-  try {
-    await ids.review(c.userId, true, '', auth.accessToken)
-    ui.toast(`${nameOf(c.userId, c.fullName)} is now a verified buyer.`, 'success')
-  } catch (error) {
-    ui.toast(error instanceof Error ? error.message : 'The identity check could not be approved.', 'error')
-  }
-}
-async function reject(c: { userId: string; fullName: string }) {
+function approve(c: { userId: string; fullName: string }) { ids.review(c.userId, true); ui.toast(`${nameOf(c.userId, c.fullName)} is now a verified buyer.`, 'success') }
+function reject(c: { userId: string; fullName: string }) {
   if (reason.value.trim().length < 5) { err.value = 'Write a reason (at least 5 characters). The buyer will see it.'; ui.toast('Please add a rejection reason.', 'error'); return }
-  try {
-    await ids.review(c.userId, false, reason.value.trim(), auth.accessToken)
-    ui.toast(`${nameOf(c.userId, c.fullName)}'s ID was rejected.`, 'info')
-    rejecting.value = ''; reason.value = ''; err.value = ''
-  } catch (error) {
-    ui.toast(error instanceof Error ? error.message : 'The identity check could not be rejected.', 'error')
-  }
+  ids.review(c.userId, false, reason.value.trim())
+  ui.toast(`${nameOf(c.userId, c.fullName)}'s ID was rejected.`, 'info')
+  rejecting.value = ''; reason.value = ''; err.value = ''
 }
 const cls = (s: string) => (s === 'Verified' ? 'paid' : s === 'Pending review' ? 'pending' : 'refunded')
 </script>
