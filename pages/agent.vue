@@ -12,7 +12,6 @@ const router = useRouter()
 const route = useRoute()
 const pay = usePaymentStore()
 const creds = useCredentialStore()
-const ownerListingStore = useOwnerListingStore()
 const msgStore = useMessageStore()
 const requestStore = useRequestStore()
 const offerStore = useOfferStore()
@@ -239,7 +238,6 @@ function updateApptStatus(item: AppointmentItem, newStatus: AppointmentItem['sta
 // 4. Listings Management
 interface AgentListing {
   id: string
-  ownerListingId?: string
   title: string
   location: string
   price: string
@@ -253,7 +251,7 @@ interface AgentListing {
   badge: string
 }
 
-const demoListings = ref<AgentListing[]>([
+const myListings = ref<AgentListing[]>([
   {
     id: 'uptown-butuan-2br-condominium',
     title: 'Uptown Butuan 2BR Condominium',
@@ -312,27 +310,6 @@ const demoListings = ref<AgentListing[]>([
   }
 ])
 
-const myListings = computed<AgentListing[]>(() => [
-  ...ownerListingStore.items
-    .filter(item => item.assignedAgent === auth.user?.name && ['Assigned to agent', 'Published'].includes(item.status))
-    .map(item => ({
-      id: item.publishedProperty?.id ?? item.id,
-      ownerListingId: item.id,
-      title: item.propertyTitle,
-      location: item.location,
-      price: `₱${item.askingPrice.toLocaleString('en-PH')}${item.listingType === 'Rent' ? ' / mo' : ''}`,
-      type: item.propertyType,
-      beds: item.bedrooms,
-      baths: item.bathrooms,
-      sqm: item.floorArea,
-      status: item.status === 'Published' ? 'Active' : 'Draft',
-      views: 0,
-      inquiries: 0,
-      badge: 'Owner assigned'
-    })),
-  ...demoListings.value
-])
-
 const showAddListingModal = ref(false)
 const newListing = reactive({
   title: '',
@@ -350,7 +327,7 @@ function addListingDraft() {
     ui.toast('Please provide a listing title.', 'error')
     return
   }
-  demoListings.value.unshift({
+  myListings.value.unshift({
     id: `draft-${Date.now()}`,
     title: newListing.title,
     location: newListing.location,
@@ -370,17 +347,6 @@ function addListingDraft() {
 }
 
 function toggleListingStatus(item: AgentListing) {
-  if (item.ownerListingId) {
-    const publish = item.status !== 'Active'
-    if (publish && !verified.value) { ui.toast(lockMsg, 'error'); return }
-    if (!ownerListingStore.setPublished(item.ownerListingId, publish)) {
-      ui.toast('This assigned listing could not be updated. Please refresh and try again.', 'error')
-      return
-    }
-    usePropertyStore().syncOwnerListings()
-    ui.toast(`Listing status updated to ${publish ? 'Active' : 'Draft'}.`, 'info')
-    return
-  }
   if (!verified.value && item.status === 'Draft') { ui.toast(lockMsg, 'error'); return } // publishing needs a verified license
   if (item.status === 'Active') item.status = 'Draft'
   else if (item.status === 'Draft') item.status = 'Active'
@@ -917,7 +883,7 @@ function saveProfile() {
               <button class="btn btn-ghost btn-sm" @click="toggleListingStatus(l)">
                 {{ l.status === 'Active' ? 'Set to Draft' : 'Publish Active' }}
               </button>
-              <NuxtLink v-if="!l.ownerListingId || l.status === 'Active'" :to="`/property/${l.id}`" class="btn btn-navy btn-sm" target="_blank">
+              <NuxtLink :to="`/property/${l.id}`" class="btn btn-navy btn-sm" target="_blank">
                 View on Site ↗
               </NuxtLink>
             </div>

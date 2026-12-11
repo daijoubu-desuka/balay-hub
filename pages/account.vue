@@ -234,9 +234,9 @@ function out() { ui.logoutConfirm = true }
                 <b>{{ submission.propertyTitle }}</b>
                 <p style="color:var(--muted);font-size:14px">{{ submission.listingType }} · {{ submission.location }} · Submitted {{ fmt(submission.submittedAt) }}<template v-if="submission.assignedAgent"> · Assigned to {{ submission.assignedAgent }}</template></p>
                 <p v-if="submission.adminNote" style="margin-top:4px">{{ submission.adminNote }}</p>
-                <NuxtLink v-if="submission.status === 'Published' && submission.publishedProperty" :to="`/property/${submission.publishedProperty.id}`" class="btn btn-ghost btn-sm" style="margin-top:8px">View published listing</NuxtLink>
+                <NuxtLink v-if="submission.publishedProperty" :to="`/property/${submission.publishedProperty.id}`" class="btn btn-ghost btn-sm" style="margin-top:8px">View published listing</NuxtLink>
               </div>
-              <span class="x-pill" :class="submission.status === 'Declined' ? 'refunded' : ['Approved for agent follow-up', 'Assigned to agent', 'Published'].includes(submission.status) ? 'paid' : 'pending'">{{ submission.status }}</span>
+              <span class="x-pill" :class="submission.status === 'Declined' ? 'refunded' : ['Approved for agent follow-up', 'Published'].includes(submission.status) ? 'paid' : 'pending'">{{ submission.status }}</span>
             </div>
           </div>
         </section>
