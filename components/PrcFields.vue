@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { PRC_DOCS, type PrcForm } from '~/composables/useValidators'
 
-// Shared PRC fields for agent sign-up and the agent Verification tab. Demo: the file is never uploaded.
 const props = defineProps<{ form: PrcForm; show: boolean; prefix: string; part?: 'info' | 'docs' }>()
 const errors = computed(() => prcErrors(props.form))
 const preview = ref('')
@@ -61,6 +60,6 @@ defineExpose({ errors })
       <label class="check" style="font-weight:500"><input v-model="form.consent" type="checkbox" /><i class="box"><Icon name="check" /></i><span>I confirm this is my own license and agree to its review.</span></label>
       <p v-if="e('consent')" class="err" role="alert">{{ e('consent') }}</p></div>
     </template>
-    <p v-if="part !== 'info'" class="x-muted x-span" style="font-size:12px">Demo only: files are saved in this browser so the admin can review them. They are not uploaded to a server.</p>
+    <p v-if="part !== 'info'" class="x-muted x-span" style="font-size:12px">Selected documents are uploaded to BahayHub for agent verification review. Use JPG, PNG or PDF files up to 2 MB each.</p>
   </div>
 </template>

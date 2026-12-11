@@ -10,7 +10,7 @@ export const passwordScore = (v: string) => {
   return s
 }
 
-// Agent intake: every document is required except the optional ones. Demo only: just file names are kept.
+// Agent verification documents sent to the backend.
 export const PRC_DOCS = [
   { key: 'govId', label: 'Government-issued ID', hint: 'Passport, UMID, driver license or PhilSys', req: true },
   { key: 'resume', label: 'Resume / CV', hint: 'Shows your real estate experience', req: true },
@@ -55,7 +55,7 @@ export const PRC_INFO_KEYS = ['no', 'type', 'expiry', 'file', 'years', 'areas', 
 export const only = (e: Record<string, string>, keys: string[], inside = true) =>
   Object.fromEntries(Object.entries(e).filter(([k]) => keys.includes(k) === inside))
 
-// Buyer identity check (demo: only file names are kept)
+// Buyer identity verification documents sent to the backend.
 export const ID_TYPES = ['PhilSys National ID', "Driver's license", 'Passport', 'UMID', "Voter's ID", 'Postal ID']
 export interface BuyerForm { phone: string; idType: string; idNumber: string; idPhoto: File | null; idPhotoUrl: string }
 export const newBuyerForm = (): BuyerForm => ({ phone: '', idType: ID_TYPES[0], idNumber: '', idPhoto: null, idPhotoUrl: '' })

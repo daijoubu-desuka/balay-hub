@@ -14,7 +14,7 @@ const p = computed(() => store.byId(String(route.params.id)))
 const active = ref(0)
 const bad = reactive<Record<number, boolean>>({})
 const mainImg = ref<HTMLImageElement | null>(null)
-const activeSrcset = computed(() => p.value ? unsplashSrcset(p.value.images[active.value], [480, 720, 1000]) : undefined)
+const activeSrcset = computed(() => p.value?.images[active.value] ? unsplashSrcset(p.value.images[active.value], [480, 720, 1000]) : undefined)
 const thumbnailSrcset = (src: string) => unsplashSrcset(src, [160, 240, 320])
 onMounted(() => {
   if (mainImg.value && mainImg.value.complete && mainImg.value.naturalWidth === 0) bad[active.value] = true
@@ -23,8 +23,7 @@ useHead({ title: computed(() => (p.value ? `${p.value.title} | BahayHub Butuan` 
 watch(() => route.params.id, () => { active.value = 0 })
 
 const messageAgent = useMessageAgent()
-const creds = useCredentialStore()
-const agentVerified = computed(() => !!p.value && creds.isVerifiedName(p.value.agent.name))
+const agentVerified = computed(() => !!p.value?.agent.prcVerified)
 const saved = computed(() => !!p.value && store.saved.includes(p.value.id))
 const showOfferForm = ref(false)
 function startOffer() {
@@ -40,14 +39,18 @@ function startOffer() {
   }
   showOfferForm.value = true
 }
-function toggleSave() {
+async function toggleSave() {
   if (!p.value) return
   if (!auth.isLoggedIn) {
     ui.toast('Please log in to save homes.')
     router.push({ path: '/login', query: { redirect: route.fullPath } })
     return
   }
-  ui.toast(store.toggleSaved(p.value.id) ? 'Saved to your homes.' : 'Removed from saved homes.', 'success')
+  try {
+    ui.toast(await store.toggleSaved(p.value.id) ? 'Saved to your homes.' : 'Removed from saved homes.', 'success')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The property could not be saved.', 'error')
+  }
 }
 async function share() {
   try { await navigator.clipboard.writeText(location.href); ui.toast('Link copied.', 'success') } catch { ui.toast('Copy the link from your address bar.') }
@@ -68,7 +71,7 @@ async function share() {
           <div class="gallery">
             <div class="main">
               <Transition name="fade" mode="out-in">
-                <img v-if="!bad[active]" ref="mainImg" :key="active" :src="p.images[active]" :srcset="activeSrcset" sizes="(max-width: 980px) 100vw, 60vw" width="1000" height="625" fetchpriority="high" :alt="`${p.title} photo ${active + 1}`" @error="bad[active] = true" />
+                <img v-if="p.images[active] && !bad[active]" ref="mainImg" :key="active" :src="p.images[active]" :srcset="activeSrcset" sizes="(max-width: 980px) 100vw, 60vw" width="1000" height="625" fetchpriority="high" :alt="`${p.title} photo ${active + 1}`" @error="bad[active] = true" />
                 <div v-else :key="'b' + active" class="img-fallback"><Icon name="home" /></div>
               </Transition>
               <div class="badges"><span class="tagb" :class="p.listing">{{ p.listing === 'sale' ? 'For Sale' : 'For Rent' }}</span><span class="tagb" :class="p.status === 'available' ? 'ok' : 'warn'"><i />{{ p.status }}</span></div>
@@ -111,7 +114,7 @@ async function share() {
               <div><NuxtLink :to="`/agents/${agentSlug(p.agent.name)}`" class="x-agent-link"><b style="font-size:15px">{{ p.agent.name }}</b></NuxtLink><small v-if="!agentVerified">Contact unverified</small><VerifiedBadge v-else /></div>
             </div>
             <ClientOnly>
-              <button v-if="auth.user?.role !== 'agent' && auth.user?.role !== 'admin'" class="btn btn-ghost" style="width:100%;justify-content:center;margin-bottom:14px" @click="messageAgent({ id: p.id, title: p.title })"><Icon name="mail" /> Message agent</button>
+              <button v-if="auth.user?.role !== 'agent' && auth.user?.role !== 'admin'" class="btn btn-ghost" style="width:100%;justify-content:center;margin-bottom:14px" @click="messageAgent({ id: p.id, title: p.title }, { id: p.agent.id, name: p.agent.name, role: 'agent' })"><Icon name="mail" /> Message agent</button>
             </ClientOnly>
             <h2 style="font-size:19px;margin-bottom:14px">{{ p.cta === 'Join Waitlist' ? 'Join the waitlist' : 'Request a viewing' }}</h2>
             <InquiryForm :property-id="p.id" :title="p.title" />

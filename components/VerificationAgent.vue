@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { savePrcEvidence } from '~/composables/useCredentialEvidence'
-
 const auth = useAuthStore()
 const creds = useCredentialStore()
 const ui = useUiStore()
@@ -20,18 +18,26 @@ const checklist = computed(() => {
   ] as [string, boolean][]
 })
 
+onMounted(async () => {
+  if (!auth.accessToken) return
+  try {
+    await creds.loadMine(auth.accessToken)
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'Your verification status could not be loaded.', 'error')
+  }
+})
+
 async function submit() {
   if (submitting.value) return
   show.value = true
   if (Object.keys(prcErrors(form)).length || !auth.user) { ui.toast('Please fix the highlighted fields.', 'error'); return }
   submitting.value = true
   try {
-    const evidence = await savePrcEvidence(auth.user.id, form)
-    creds.submit({ agentId: auth.user.id, fullName: auth.user.name, ...credFrom(form, evidence) })
+    await creds.submit(form, auth.accessToken)
     Object.assign(form, newPrcForm()); show.value = false; open.value = false
-    ui.toast('License and evidence saved in this browser for admin review.', 'success')
-  } catch {
-    ui.toast('Your evidence could not be saved in this browser. Check available storage and try again.', 'error')
+    ui.toast('Your license and supporting documents were submitted for review.', 'success')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'Your documents could not be submitted.', 'error')
   } finally {
     submitting.value = false
   }
@@ -67,7 +73,7 @@ const cls = (s: string) => (s === 'Verified' ? 'paid' : s === 'Pending review' ?
       <h3 class="ws-card-title">{{ cred ? 'Resubmit your license' : 'Submit your license' }}</h3>
       <form v-if="canSubmit" novalidate @submit.prevent="submit">
         <PrcFields :form="form" :show="show" prefix="av-" />
-        <button type="submit" class="btn btn-orange" :disabled="submitting">{{ submitting ? 'Saving evidence…' : 'Submit for review →' }}</button>
+        <button type="submit" class="btn btn-orange" :disabled="submitting">{{ submitting ? 'Submitting…' : 'Submit for review →' }}</button>
       </form>
       <p v-else class="x-muted">A submission is {{ cred?.status === 'Verified' ? 'already verified' : 'under review' }}. This form opens again if it is rejected.</p>
     </div>

@@ -7,13 +7,29 @@ const ui = useUiStore()
 const rec = computed(() => (auth.user ? ids.of(auth.user.id) : undefined))
 const form = reactive(newBuyerForm())
 const show = ref(false)
+const loadingError = ref('')
 
-function submit() {
+onMounted(async () => {
+  if (!auth.accessToken || auth.user?.role !== 'client') return
+  try {
+    await ids.loadMine(auth.accessToken)
+    loadingError.value = ''
+  } catch (error) {
+    loadingError.value = error instanceof Error ? error.message : 'Your identity status could not be loaded.'
+  }
+})
+
+async function submit() {
   show.value = true
   if (Object.keys(buyerErrors(form)).length || !auth.user) { ui.toast('Please fix the highlighted fields.', 'error'); return }
-  ids.submit(auth.user.id, auth.user.name, form)
-  Object.assign(form, newBuyerForm()); show.value = false
-  ui.toast('ID submitted. An admin will review it.', 'success')
+  try {
+    await ids.submit(form, auth.accessToken)
+    Object.assign(form, newBuyerForm()); show.value = false
+    ui.toast('Your identity documents were submitted for review.', 'success')
+  } catch (error) {
+    loadingError.value = error instanceof Error ? error.message : 'Your ID could not be submitted.'
+    ui.toast(loadingError.value, 'error')
+  }
 }
 const cls = (s: string) => (s === 'Verified' ? 'paid' : s === 'Pending review' ? 'pending' : 'refunded')
 </script>
@@ -21,6 +37,7 @@ const cls = (s: string) => (s === 'Verified' ? 'paid' : s === 'Pending review' ?
 <template>
   <section id="idcheck" class="panel" style="scroll-margin-top:90px">
     <h2 style="font-size:20px;margin-bottom:10px">Identity check</h2>
+    <p v-if="loadingError" class="err" role="alert">{{ loadingError }}</p>
     <template v-if="rec">
       <p><span class="x-pill" :class="cls(rec.status)">{{ rec.status }}</span></p>
       <div class="x-match" style="margin:12px 0">

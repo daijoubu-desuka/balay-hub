@@ -8,7 +8,7 @@ const ago = (iso: string) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
   return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`
 }
-const icon: Record<string, string> = { payment: 'cash', prc: 'shield', message: 'chat', profile: 'user', request: 'list', listing: 'home' }
+const icon: Record<string, string> = { prc: 'shield', message: 'chat', profile: 'user', listing: 'home' }
 function go(n: (typeof list.value)[number]) { notify.read(n.id); router.push(n.link) }
 </script>
 
@@ -25,6 +25,6 @@ function go(n: (typeof list.value)[number]) { notify.read(n.id); router.push(n.l
         </button>
       </li>
     </ul>
-    <p v-else class="x-empty" style="padding:16px 0">No updates yet. New payments, reviews and messages will appear here.</p>
+    <p v-else class="x-empty" style="padding:16px 0">No updates yet. New reviews and messages will appear here.</p>
   </div>
 </template>

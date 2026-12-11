@@ -8,20 +8,20 @@ const sections = [
   {
     heading: 'Using BahayHub',
     paragraphs: [
-      'BahayHub provides property information and browser-based tools for exploring real estate in Butuan City. Use the site lawfully and provide information only when you have permission to do so.',
-      'Some accounts and records are demonstration data. Do not treat demo accounts, sample profiles, or seeded listings as real users, confirmed offers, or completed transactions.'
+      'BahayHub provides property information and online tools for exploring real estate in Butuan City. Use the site lawfully and provide information only when you have permission to do so.',
+      'Features depend on backend availability and supported API operations. Owner-submitted property listings and payment processing are not currently available.'
     ]
   },
   {
     heading: 'Verify information independently',
     paragraphs: [
-      'Listings, prices, availability, property images, agent details, and verification status may be incomplete, illustrative, or out of date. Before making a decision, confirm the facts and review relevant documents directly with the owner, agent, or appropriate authority.'
+      'Listings, prices, availability, property images, agent details, and verification status may be incomplete or out of date. Before making a decision, confirm the facts and review relevant documents directly with the owner, agent, or appropriate authority.'
     ]
   },
   {
     heading: 'Messages, requests, and uploads',
     paragraphs: [
-      'In the current configuration, messages, saved properties, inquiries, viewing requests, account information, and verification submissions are stored in the browser on the device where they were entered. They are not delivered to other users or administrators on separate devices. Do not rely on these features as confirmed communications or submissions, and do not upload sensitive real-world documents.'
+      'Account, message, favorite, appointment, review, and verification actions are sent to the configured backend when supported. A successful response confirms that the API accepted the request, but does not itself guarantee a viewing, transaction, offer, or other real-world outcome. Do not submit information you are not authorized to share.'
     ]
   },
   {
@@ -38,7 +38,7 @@ const sections = [
     title="Terms of Service"
     last-updated="December 7, 2026"
     last-updated-date="2026-12-07"
-    introduction="By using BahayHub, you agree to use its property information and browser-based features with the limitations described below."
+    introduction="By using BahayHub, you agree to use its property information and online features with the limitations described below."
     :sections="sections"
   />
 </template>

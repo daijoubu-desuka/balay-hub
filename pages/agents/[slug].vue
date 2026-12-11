@@ -4,7 +4,8 @@ import { unsplashSrcset } from '~/utils/unsplash'
 const route = useRoute()
 const store = usePropertyStore()
 await store.load()
-
+const directory = useAgentDirectoryStore()
+await directory.load()
 const auth = useAuthStore()
 const ids = useIdCheckStore()
 const reviews = useReviewStore()
@@ -14,6 +15,14 @@ const agents = useAgents()
 const messageAgent = useMessageAgent()
 
 const a = computed(() => agents.value.find(x => x.slug === route.params.slug))
+const reviewError = ref('')
+if (a.value) {
+  try {
+    await reviews.load(a.value.id, a.value.name, auth.user?.id ?? '', auth.accessToken || undefined)
+  } catch (error) {
+    reviewError.value = error instanceof Error ? error.message : 'Agent reviews could not be loaded.'
+  }
+}
 const coverImage = 'https://images.unsplash.com/photo-1515263487990-61b07816b324?auto=format&fit=crop&w=1920&q=80'
 const coverSrcset = unsplashSrcset(coverImage, [320, 480, 640, 960])
 useHead({ title: computed(() => (a.value ? `${a.value.name} · Agent | BahayHub Butuan` : 'Agent not found | BahayHub')) })
@@ -26,7 +35,7 @@ const listings = computed(() => (a.value?.listings ?? []).filter(l => listingFil
 // --- write a review: signed-in, ID-verified clients only
 const isClient = computed(() => auth.user?.role === 'client')
 const canReview = computed(() => isClient.value && ids.isVerified(auth.user!.id))
-const mine = computed(() => list.value.find(r => r.authorId === auth.user?.id))
+const mine = computed(() => list.value.find(r => r.mine))
 const form = reactive({ rating: 0, text: '', deal: 'Viewing only' })
 const touched = ref(false)
 const open = ref(false)
@@ -34,16 +43,23 @@ watch(mine, m => { if (m) Object.assign(form, { rating: m.rating, text: m.text, 
 const errors = computed(() => {
   const e: Record<string, string> = {}
   if (!form.rating) e.rating = 'Choose 1 to 5 stars.'
-  if (form.text.trim().length < 20) e.text = 'Write at least 20 characters about your experience.'
-  else if (form.text.length > 500) e.text = 'Keep it under 500 characters.'
+  if (form.text.trim().length < 5) e.text = 'Write at least 5 characters about your experience.'
+  else if (form.text.length > 1000) e.text = 'Keep it under 1,000 characters.'
   return e
 })
-function submit() {
+async function submit() {
   touched.value = true
   if (Object.keys(errors.value).length || !a.value || !auth.user) { ui.toast('Please fix the highlighted fields.', 'error'); return }
-  const isNew = reviews.write(a.value.name, auth.user, form.rating, form.text, form.deal)
-  ui.toast(isNew ? 'Thanks! Your review is posted.' : 'Your review is updated.', 'success')
-  touched.value = false; open.value = false
+  if (!auth.accessToken) { ui.toast('Your session has expired. Please log in again.', 'error'); return }
+  try {
+    const isNew = await reviews.write(a.value.id, a.value.name, auth.user.id, form.rating, form.text, form.deal, auth.accessToken)
+    ui.toast(isNew ? 'Thanks! Your review is posted.' : 'Your review is updated.', 'success')
+    touched.value = false
+    open.value = false
+    reviewError.value = ''
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The review could not be saved.', 'error')
+  }
 }
 const fmt = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
 const hide = (e: Event) => ((e.target as HTMLImageElement).style.visibility = 'hidden')
@@ -79,7 +95,7 @@ const hide = (e: Event) => ((e.target as HTMLImageElement).style.visibility = 'h
             </div>
           </div>
           <div class="x-prof-actions">
-            <button v-if="a.accountId && (!auth.user || isClient)" class="btn btn-orange" @click="messageAgent(null, a.accountId)"><Icon name="chat" /> Message {{ a.name.split(' ')[0] }}</button>
+            <button v-if="a.accountId && (!auth.user || isClient)" class="btn btn-orange" @click="messageAgent(null, { id: a.accountId, name: a.name, role: 'agent' })"><Icon name="chat" /> Message {{ a.name.split(' ')[0] }}</button>
             <NuxtLink v-else-if="a.listings.length" :to="`/property/${a.listings[0].id}`" class="btn btn-orange" title="This agent takes requests through their listings"><Icon name="calendar" /> Request a viewing</NuxtLink>
             <a href="#listings" class="btn btn-ghost">See {{ a.listings.length }} listing{{ a.listings.length === 1 ? '' : 's' }}</a>
           </div>
@@ -146,6 +162,7 @@ const hide = (e: Event) => ((e.target as HTMLImageElement).style.visibility = 'h
 
           <p v-if="!auth.user" class="x-muted" style="margin-bottom:12px"><NuxtLink :to="{ path: '/login', query: { redirect: route.fullPath } }" class="ws-link-btn">Log in</NuxtLink> as a verified client to write a review.</p>
           <p v-else-if="isClient && !canReview" class="x-muted" style="margin-bottom:12px">Only clients with a verified ID can write reviews. <NuxtLink to="/account#idcheck" class="ws-link-btn">Check your ID status →</NuxtLink></p>
+          <p v-if="reviewError" class="alert error" role="alert">{{ reviewError }}</p>
 
           <Transition name="err">
             <form v-if="open" class="x-review-form" novalidate @submit.prevent="submit">
@@ -159,8 +176,8 @@ const hide = (e: Event) => ((e.target as HTMLImageElement).style.visibility = 'h
               <div class="form-row"><label for="rv-deal">What did you do with {{ a.name.split(' ')[0] }}?</label>
                 <select id="rv-deal" v-model="form.deal" class="input"><option>Viewing only</option><option>Bought a property</option><option>Rented a property</option><option>Leased a commercial space</option></select></div>
               <div class="form-row"><label for="rv-text">Your review</label>
-                <textarea id="rv-text" v-model="form.text" class="input" rows="4" style="height:auto;padding:10px 14px" :aria-invalid="touched && !!errors.text" />
-                <small class="x-muted">{{ form.text.length }}/500</small>
+                <textarea id="rv-text" v-model="form.text" class="input" rows="4" maxlength="1000" style="height:auto;padding:10px 14px" :aria-invalid="touched && !!errors.text" />
+                <small class="x-muted">{{ form.text.length }}/1000</small>
                 <p v-if="touched && errors.text" class="err" role="alert">{{ errors.text }}</p></div>
               <div style="display:flex;gap:10px"><button class="btn btn-orange">Post review</button><button type="button" class="btn btn-ghost" @click="open = false">Cancel</button></div>
             </form>

@@ -1,0 +1,38 @@
+import { defineStore } from 'pinia'
+import { apiRequest } from '~/utils/api'
+
+export interface Agent {
+  id: number
+  slug: string
+  firstName: string
+  lastName: string
+  name: string
+  initials: string
+  photoUrl?: string | null
+  title: string
+  about: string
+  prcVerified: boolean
+  licenseType: string
+  yearsExperience: number
+  areasServed: string[]
+  activeListings: number
+  closedDeals: number
+  rating: number
+  reviewCount: number
+}
+
+export const useAgentDirectoryStore = defineStore('agents', {
+  state: () => ({ items: [] as Agent[], loaded: false, error: '' }),
+  actions: {
+    async load() {
+      if (this.loaded || import.meta.server) return
+      try {
+        this.items = await apiRequest<Agent[]>('/agents?limit=50&page=1')
+        this.loaded = true
+        this.error = ''
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : 'The agent directory could not be loaded.'
+      }
+    }
+  }
+})

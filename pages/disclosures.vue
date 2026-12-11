@@ -8,7 +8,7 @@ const sections = [
   {
     heading: 'Property information',
     paragraphs: [
-      'Listing details, prices, availability, locations, and images may be incomplete, illustrative, or out of date. A listing is not proof of ownership, authority to sell or lease, zoning, title status, or legal availability. Verify all details and documents independently before acting.'
+      'Listing details, prices, availability, locations, and images may be incomplete or out of date. A listing is not proof of ownership, authority to sell or lease, zoning, title status, or legal availability. Verify all details and documents independently before acting.'
     ]
   },
   {
@@ -20,7 +20,7 @@ const sections = [
   {
     heading: 'Site features and data',
     paragraphs: [
-      'Accounts, messages, saved properties, inquiries, viewing requests, and verification records currently stay in the browser where they are created. These features do not connect users across devices or submit information to a BahayHub server. Demo accounts and seeded records may appear and are not actual offers or confirmations.'
+      'Supported account, messaging, favorite, appointment, review, and verification operations are sent to the configured API. A successful API response is not a guarantee of any real-world transaction or outcome. Owner-submitted property listings and payment processing are not currently available.'
     ]
   },
   {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Person, Thread } from '~/stores/messages'
+import { canMessage, MAX_MSG, type Person, type Thread } from '~/stores/messages'
 
 const auth = useAuthStore()
 const msgs = useMessageStore()
@@ -7,7 +7,6 @@ const creds = useCredentialStore()
 const ui = useUiStore()
 const route = useRoute()
 const router = useRouter()
-const { simulateReply } = useLiveFeed()
 const face = useFace()
 
 const me = computed<Person | null>(() => (auth.user ? { id: auth.user.id, name: auth.user.name, role: auth.user.role } : null))
@@ -27,7 +26,7 @@ const threads = computed(() => msgs.mine(me.value).filter(t => {
 }))
 const active = computed(() => msgs.threads.find(t => t.id === activeId.value && me.value && [t.a.id, t.b.id].includes(me.value.id)))
 const people = computed<Person[]>(() => me.value
-  ? auth.users.map(u => ({ id: u.id, name: u.name, role: u.role })).filter(p => canMessage(me.value!, p))
+  ? msgs.contacts.filter(p => canMessage(me.value!, p))
   : [])
 const initials = (n: string) => n.split(' ').filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase()
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })
@@ -48,38 +47,62 @@ const items = computed(() => {
 })
 
 async function open(id: string) {
+  if (!auth.accessToken) return
   activeId.value = id
   if (route.query.t !== id) router.replace({ query: { ...route.query, t: id } })
   conv.value = true
-  if (me.value) msgs.markRead(id, me.value.id)
+  try {
+    await msgs.loadMessages(id, auth.accessToken)
+    if (me.value) await msgs.markRead(id, me.value.id, auth.accessToken)
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The conversation could not be loaded.', 'error')
+  }
   await nextTick()
   composer.value?.focus() // focus moves to the composer
   scroll()
 }
 function scroll() { nextTick(() => { if (log.value) log.value.scrollTop = log.value.scrollHeight }) }
-function start() {
+async function start() {
   const p = people.value.find(x => x.id === target.value)
   if (!p || !me.value) return
-  open(msgs.open(me.value, p))
-  target.value = ''
+  try {
+    const id = await msgs.open(me.value, p, auth.accessToken)
+    target.value = ''
+    await open(id)
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'A conversation could not be started.', 'error')
+  }
 }
-function send(text = draft.value) {
+async function send(text = draft.value) {
   err.value = ''
   const t = text.trim()
   if (!t) err.value = 'Write a message first.'
   else if (t.length > MAX_MSG) err.value = `Keep it under ${MAX_MSG} characters.`
   if (err.value) { ui.toast(err.value, 'error'); return }
   if (!me.value || !active.value) return
-  msgs.send(active.value.id, me.value, t)
-  simulateReply(active.value.id, me.value)
-  draft.value = ''
-  scroll()
+  try {
+    await msgs.send(active.value.id, t, auth.accessToken)
+    draft.value = ''
+    scroll()
+  } catch (error) {
+    err.value = error instanceof Error ? error.message : 'Your message could not be sent.'
+    ui.toast(err.value, 'error')
+  }
 }
 function onKey(e: KeyboardEvent) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }
 
-// keep the open thread read and scrolled when something new arrives (also from another tab)
-watch(() => active.value?.messages.length, () => { if (active.value && me.value) msgs.markRead(active.value.id, me.value.id); scroll() })
-onMounted(() => { const t = String(route.query.t || ''); if (t) open(t) })
+onMounted(async () => {
+  if (auth.user && auth.accessToken) {
+    try {
+      await msgs.load(auth.user, auth.accessToken)
+    } catch (error) {
+      ui.toast(error instanceof Error ? error.message : 'Your conversations could not be loaded.', 'error')
+    }
+  }
+  const t = String(route.query.t || '')
+  if (t) await open(t)
+})
+watch(() => active.value?.messages.length, scroll)
 // a notification link to another thread while this panel is already open
 watch(() => route.query.t, t => { if (t && t !== activeId.value) open(String(t)) })
 </script>
@@ -133,7 +156,6 @@ watch(() => route.query.t, t => { if (t && t !== activeId.value) open(String(t))
                 </div>
               </template>
             </TransitionGroup>
-            <div v-if="msgs.typing[active.id]" class="x-typing" role="status" aria-label="Typing"><i /><i /><i /></div>
             <p v-if="!active.messages.length" class="x-empty">Say hello to {{ other(active).name }}.</p>
           </div>
           <div v-if="me!.role === 'agent'" class="x-quick" role="group" aria-label="Quick replies">
@@ -152,6 +174,6 @@ watch(() => route.query.t, t => { if (t && t !== activeId.value) open(String(t))
         <div v-else class="x-empty" style="margin:auto">Select a conversation to start.</div>
       </div>
     </div>
-    <p class="x-muted" style="font-size:12px;margin-top:10px">Messages stay in this browser. This demo has no email or phone connection.</p>
+    <p class="x-muted" style="font-size:12px;margin-top:10px">Conversations are shared with the other participant through BahayHub.</p>
   </div>
 </template>

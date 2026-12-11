@@ -1,15 +1,23 @@
 <script setup lang="ts">
+import { apiRequest } from '~/utils/api'
+
 const props = defineProps<{ propertyId: string; title: string; compact?: boolean }>()
 const emit = defineEmits<{ sent: [] }>()
 const store = usePropertyStore()
-const requestStore = useRequestStore()
 const auth = useAuthStore()
+const router = useRouter()
+const route = useRoute()
 const ui = useUiStore()
 
-const form = reactive({ name: '', email: '', phone: '', date: '', message: '' })
+const form = reactive({ name: '', email: '', phone: '', date: '', time: '09:00', message: '' })
 const touched = reactive<Record<string, boolean>>({})
 const sending = ref(false)
+const serverError = ref('')
 const today = new Date().toISOString().slice(0, 10)
+const viewingTimes = Array.from({ length: 20 }, (_, index) => {
+  const minutes = 8 * 60 + index * 30
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+})
 
 watch(() => auth.user, u => {
   if (u) { form.name ||= u.name; form.email ||= u.email }
@@ -29,34 +37,43 @@ const show = (k: string) => (touched[k] ? errors.value[k] : '')
 
 async function submit() {
   if (sending.value) return
+  if (!auth.user || auth.user.role !== 'client') {
+    ui.toast('Sign in to a client account to request a viewing.', 'error')
+    router.push({ path: '/login', query: { role: 'client', redirect: route.fullPath } })
+    return
+  }
   Object.keys(form).forEach(k => (touched[k] = true))
   if (Object.keys(errors.value).length) {
     ui.toast('Please fix the highlighted fields.', 'error')
     return
   }
   sending.value = true
-  await new Promise(r => setTimeout(r, 700)) // simulated request (no backend yet)
-  const inquiry = store.addInquiry({ propertyId: props.propertyId, title: props.title, ...form, name: form.name.trim() })
-  const property = store.byId(props.propertyId)
-  requestStore.addRequest({
-    client: inquiry.name,
-    phone: inquiry.phone,
-    email: inquiry.email,
-    property: inquiry.title,
-    propertyId: inquiry.propertyId,
-    price: property ? new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 0 }).format(property.price) : 'Price on request',
-    status: 'New',
-    statusTag: 'Unassigned',
-    assignedAgent: 'Unassigned',
-    priority: 'Normal',
-    notes: [`Preferred viewing date: ${inquiry.date}.`, inquiry.message.trim()].filter(Boolean).join(' '),
-    date: new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(inquiry.sent))
-  })
-  sending.value = false
-  ui.toast('Viewing request saved in this browser and added to the admin queue.', 'success')
-  form.phone = ''; form.date = ''; form.message = ''
-  Object.keys(touched).forEach(k => (touched[k] = false))
-  emit('sent')
+  serverError.value = ''
+  try {
+    const scheduledAt = new Date(`${form.date}T${form.time}:00+08:00`).toISOString()
+    const notes = [
+      `Contact: ${form.name.trim()} (${form.email.trim()}, ${form.phone.replace(/[\s-]/g, '')})`,
+      form.message.trim()
+    ].filter(Boolean).join('\n')
+    await apiRequest(`/properties/${encodeURIComponent(props.propertyId)}/appointments`, {
+      method: 'POST',
+      token: auth.accessToken,
+      body: { scheduledAt, notes }
+    })
+    await store.loadAppointments(auth.accessToken)
+    ui.toast('Your viewing request was sent to BahayHub.', 'success')
+    form.phone = ''
+    form.date = ''
+    form.time = '09:00'
+    form.message = ''
+    Object.keys(touched).forEach(k => (touched[k] = false))
+    emit('sent')
+  } catch (error) {
+    serverError.value = error instanceof Error ? error.message : 'Your viewing request could not be sent.'
+    ui.toast(serverError.value, 'error')
+  } finally {
+    sending.value = false
+  }
 }
 </script>
 
@@ -85,6 +102,13 @@ async function submit() {
       </div>
     </div>
     <div class="form-row">
+      <label :for="`t-${propertyId}`">Preferred time</label>
+      <select :id="`t-${propertyId}`" v-model="form.time" class="input">
+        <option v-for="time in viewingTimes" :key="time" :value="time">{{ time }}</option>
+      </select>
+      <small class="x-muted">Appointments are scheduled in 30-minute slots, 8:00 AM–5:30 PM (Manila time).</small>
+    </div>
+    <div class="form-row">
       <label :for="`m-${propertyId}`">Message <span style="font-weight:400;color:var(--muted)">(optional)</span></label>
       <textarea :id="`m-${propertyId}`" v-model="form.message" class="input" rows="3" :aria-invalid="!!show('message')" @blur="touched.message = true" />
       <Transition name="err"><p v-if="show('message')" class="err" role="alert">{{ show('message') }}</p></Transition>
@@ -92,6 +116,7 @@ async function submit() {
     <button class="btn btn-orange btn-lg" style="width:100%" :disabled="sending">
       <span v-if="sending" class="spinner" /><template v-else>Send request <Icon name="arrow" /></template>
     </button>
-    <p class="fine" style="border:0;padding-top:10px">Saved in this browser only. An admin can assign it to an agent.</p>
+    <p v-if="serverError" class="err" role="alert">{{ serverError }}</p>
+    <p class="fine" style="border:0;padding-top:10px">Your request is sent to the property’s assigned agent for confirmation.</p>
   </form>
 </template>

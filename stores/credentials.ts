@@ -1,58 +1,149 @@
 import { defineStore } from 'pinia'
-import { PRC_DOCS, type PrcForm } from '~/composables/useValidators'
+import { apiRequest, ApiError } from '~/utils/api'
+import type { PrcForm } from '~/composables/useValidators'
 
 export type PrcStatus = 'Pending review' | 'Verified' | 'Rejected' | 'Expired'
-export interface CredentialFile { label: string; name: string; evidenceId?: string; type?: string }
+export interface CredentialFile { label: string; name: string; url?: string; type?: string }
 export interface Credential {
-  agentId: string; fullName: string; prcLicenseNo: string; licenseType: 'Real Estate Broker' | 'Salesperson'
-  expiryDate: string; document: string; status: PrcStatus; rejectionReason: string; reviewedAt: string
-  years: number; areas: string; broker: string; tin: string; files: CredentialFile[]
-  licenseUrl?: string; licenseEvidenceId?: string; photoUrl?: string
+  agentId: string
+  fullName: string
+  prcLicenseNo: string
+  licenseType: 'Real Estate Broker' | 'Salesperson'
+  expiryDate: string
+  document: string
+  status: PrcStatus
+  rejectionReason: string
+  reviewedAt: string
+  years: number
+  areas: string
+  broker: string
+  tin: string
+  files: CredentialFile[]
+  licenseUrl?: string
+  photoUrl?: string
 }
-export const credFrom = (f: PrcForm, evidence: { license?: string; docs: Partial<Record<typeof PRC_DOCS[number]['key'], string>> }) => ({
-  prcLicenseNo: f.no, licenseType: f.type, expiryDate: f.expiry, document: f.file!.name, years: +f.years, areas: f.areas.trim(),
-  broker: f.type === 'Salesperson' ? f.broker.trim() : '', tin: f.tin.replace(/\D/g, ''), licenseUrl: f.fileUrl, licenseEvidenceId: evidence.license, photoUrl: f.photoUrl,
-  files: PRC_DOCS.filter(d => f.docs[d.key]).map(d => ({ label: d.label, name: f.docs[d.key]!.name, evidenceId: evidence.docs[d.key], type: f.docs[d.key]!.type }))
-})
-const C = (agentId: string, fullName: string, no: string, licenseType: Credential['licenseType'], expiryDate: string, status: PrcStatus, rejectionReason = '', x: Partial<Credential> = {}): Credential =>
-  ({ agentId, fullName, prcLicenseNo: no, licenseType, expiryDate, document: 'license.jpg', status, years: 6, areas: 'Butuan City, Agusan del Norte', broker: licenseType === 'Salesperson' ? 'Anthony Adlawon' : '', tin: '123456789',
-    files: ['Government-issued ID', 'Resume / CV', 'NBI or police clearance', '2x2 photo', 'Professional Tax Receipt (PTR)'].map(label => ({ label, name: label.split(' ')[0].toLowerCase() + '.pdf' })), rejectionReason, photoUrl: DEMO_FACES[agentId], reviewedAt: status === 'Pending review' ? '' : '2026-11-01', ...x })
+
+interface ApiDocument {
+  kind: string
+  label: string
+  fileName: string
+  mimeType: string
+  url?: string | null
+}
+
+interface ApiCredential {
+  userId: number
+  fullName: string
+  prcLicenseNo: string
+  licenseType: 'Real Estate Broker' | 'Salesperson'
+  expiryDate: string
+  expired: boolean
+  yearsExperience: number
+  areasServed: string
+  supervisingBroker?: string | null
+  tin?: string | null
+  status: string
+  rejectionReason?: string | null
+  reviewedAt?: string | null
+  documents: ApiDocument[]
+}
 
 const today = () => new Date().toISOString().slice(0, 10)
+const statusLabel = (status: string, expired: boolean): PrcStatus => expired
+  ? 'Expired'
+  : status === 'verified'
+    ? 'Verified'
+    : status === 'rejected'
+      ? 'Rejected'
+      : 'Pending review'
+
+const mapCredential = (record: ApiCredential): Credential => {
+  const license = record.documents.find(document => document.kind === 'license')
+  const photo = record.documents.find(document => document.kind === 'photo')
+  return {
+    agentId: String(record.userId),
+    fullName: record.fullName,
+    prcLicenseNo: record.prcLicenseNo,
+    licenseType: record.licenseType,
+    expiryDate: record.expiryDate,
+    document: license?.fileName || 'License document',
+    status: statusLabel(record.status, record.expired),
+    rejectionReason: record.rejectionReason || '',
+    reviewedAt: record.reviewedAt || '',
+    years: record.yearsExperience,
+    areas: record.areasServed,
+    broker: record.supervisingBroker || '',
+    tin: record.tin || '',
+    files: record.documents.filter(document => document.kind !== 'license').map(document => ({
+      label: document.label,
+      name: document.fileName,
+      url: document.url || undefined,
+      type: document.mimeType
+    })),
+    licenseUrl: license?.url || undefined,
+    photoUrl: photo?.url || undefined
+  }
+}
 
 export const useCredentialStore = defineStore('credentials', {
-  state: () => ({
-    items: [
-      C('seed-dan', 'Daniel Bantillo', '0025561', 'Real Estate Broker', '2028-01-31', 'Verified', '', { years: 7, areas: 'Baan Riverside, J.C. Aquino Avenue, Bancasi' }),
-      C('seed-ace', 'Ace Nathaniel Magbanua', '0032518', 'Real Estate Broker', '2027-11-30', 'Verified', '', { years: 6, areas: 'J.C. Aquino Avenue, Doongan, Bancasi' }),
-      C('seed-jm', 'John Mark Lugsanay', '0033964', 'Salesperson', '2027-06-30', 'Verified', '', { years: 3, areas: 'Ampayon, Taguibo, Langihan', broker: 'Anthony Adlawon' })
-    ] as Credential[]
-  }),
+  state: () => ({ items: [] as Credential[], error: '' }),
   getters: {
     of: s => (agentId: string) => s.items.find(c => c.agentId === agentId),
-    // listing cards only know the agent's name
     isVerifiedName: s => (name: string) => s.items.some(c => c.fullName === name && c.status === 'Verified' && c.expiryDate >= today()),
     isVerified: s => (agentId: string) => s.items.some(c => c.agentId === agentId && c.status === 'Verified' && c.expiryDate >= today()),
-    pendingCount: s => s.items.filter(c => c.status === 'Pending review').length
+    pendingCredentialsCount: s => s.items.filter(c => c.status === 'Pending review').length
   },
   actions: {
-    submit(c: Omit<Credential, 'status' | 'rejectionReason' | 'reviewedAt'>) {
-      const i = this.items.findIndex(x => x.agentId === c.agentId)
-      const next: Credential = { ...c, status: 'Pending review', rejectionReason: '', reviewedAt: '' }
-      if (i < 0) this.items.push(next); else this.items[i] = next
-      useNotifyStore().push({ type: 'prc', title: 'PRC submission', body: `${c.fullName} submitted a PRC license for review.`, link: `/admin?tab=verification&focus=${c.agentId}`, to: 'admin' })
+    async loadMine(token: string) {
+      try {
+        const record = await apiRequest<ApiCredential>('/verification/agent/me', { token })
+        this.items = [mapCredential(record)]
+        this.error = ''
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) {
+          this.items = []
+          this.error = ''
+          return
+        }
+        this.error = error instanceof Error ? error.message : 'Your verification status could not be loaded.'
+        throw error
+      }
     },
-    review(agentId: string, ok: boolean, reason = '') {
-      const c = this.items.find(x => x.agentId === agentId)
-      if (!c) return
-      c.status = ok ? 'Verified' : 'Rejected'
-      c.rejectionReason = ok ? '' : reason
-      c.reviewedAt = today()
-      useNotifyStore().push({
-        type: 'prc', title: ok ? 'PRC license approved' : 'PRC license rejected',
-        body: ok ? 'You are now PRC Verified and can post listings.' : `Reason: ${reason}`,
-        link: '/agent?tab=verification', to: 'name:' + c.fullName
+    async loadQueue(token: string) {
+      const records = await apiRequest<ApiCredential[]>('/verification/agents?limit=50&page=1', { token })
+      this.items = records.map(mapCredential)
+    },
+    async submit(form: PrcForm, token: string) {
+      const body = new FormData()
+      body.set('prcLicenseNo', form.no)
+      body.set('licenseType', form.type)
+      body.set('expiryDate', form.expiry)
+      body.set('yearsExperience', form.years)
+      body.set('areasServed', form.areas.trim())
+      if (form.type === 'Salesperson') body.set('supervisingBroker', form.broker.trim())
+      body.set('tin', form.tin.replace(/\D/g, ''))
+      body.set('licenseConsent', String(form.consent))
+      body.set('license', form.file!)
+      body.set('gov_id', form.docs.govId!)
+      body.set('resume', form.docs.resume!)
+      body.set('nbi', form.docs.nbi!)
+      body.set('photo', form.docs.photo!)
+      body.set('ptr', form.docs.ptr!)
+      if (form.docs.cpd) body.set('cpd', form.docs.cpd)
+      if (form.docs.org) body.set('org', form.docs.org)
+      const record = await apiRequest<ApiCredential>('/verification/agent/me', { method: 'PUT', token, body })
+      this.items = [mapCredential(record)]
+    },
+    async review(agentId: string, approved: boolean, reason: string, token: string) {
+      const record = await apiRequest<ApiCredential>(`/verification/agents/${encodeURIComponent(agentId)}`, {
+        method: 'PATCH',
+        token,
+        body: { decision: approved ? 'verified' : 'rejected', ...(approved ? {} : { reason }) }
       })
+      const mapped = mapCredential(record)
+      const index = this.items.findIndex(item => item.agentId === agentId)
+      if (index < 0) this.items.unshift(mapped)
+      else this.items[index] = mapped
     }
   }
 })

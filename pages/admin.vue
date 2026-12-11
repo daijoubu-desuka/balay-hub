@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import type { ClientRequest } from '~/stores/requests'
-import type { OwnerListingStatus } from '~/stores/owner-listings'
-import type { Property } from '~/stores/properties'
+import { apiRequest } from '~/utils/api'
 
 definePageMeta({ middleware: 'auth', ssr: false })
 useHead({ title: 'Admin Workspace | BahayHub Butuan' })
@@ -10,13 +8,13 @@ const auth = useAuthStore()
 const ui = useUiStore()
 const router = useRouter()
 const route = useRoute()
-const pay = usePaymentStore()
 const creds = useCredentialStore()
 const idChecks = useIdCheckStore()
 const msgStore = useMessageStore()
-const requestStore = useRequestStore()
-const ownerListingStore = useOwnerListingStore()
 const propertyStore = usePropertyStore()
+const offerStore = useOfferStore()
+const agentDirectory = useAgentDirectoryStore()
+const adminLoadErrors = ref<string[]>([])
 
 // Guard admin workspace
 watch(() => auth.user, u => {
@@ -24,15 +22,26 @@ watch(() => auth.user, u => {
   if (!u) router.replace('/login?role=admin')
 }, { immediate: true })
 
+if (auth.user?.role === 'admin' && auth.accessToken) {
+  try { await auth.loadUsers() } catch (error) { adminLoadErrors.value.push(error instanceof Error ? error.message : 'Users could not be loaded.') }
+  try { await creds.loadQueue(auth.accessToken) } catch (error) { adminLoadErrors.value.push(error instanceof Error ? error.message : 'Agent verification records could not be loaded.') }
+  try { await idChecks.loadQueue(auth.accessToken) } catch (error) { adminLoadErrors.value.push(error instanceof Error ? error.message : 'Buyer verification records could not be loaded.') }
+  await agentDirectory.load()
+  if (agentDirectory.error) adminLoadErrors.value.push(agentDirectory.error)
+  await propertyStore.load()
+  if (propertyStore.error) adminLoadErrors.value.push(propertyStore.error)
+  await propertyStore.loadReviewQueue(auth.accessToken)
+  if (propertyStore.reviewQueueError) adminLoadErrors.value.push(propertyStore.reviewQueueError)
+  try { await propertyStore.loadAppointments(auth.accessToken) } catch (error) { adminLoadErrors.value.push(error instanceof Error ? error.message : 'Appointments could not be loaded.') }
+  await offerStore.load(auth.accessToken)
+  if (offerStore.error) adminLoadErrors.value.push(offerStore.error)
+}
+
 const tabs = [
   { id: 'overview',       label: 'Overview' },
-  { id: 'client-reqs',   label: 'Client requests' },
   { id: 'agents',         label: 'Agents' },
   { id: 'listing-review', label: 'Listing review' },
   { id: 'appts-offers',   label: 'Appointments / Offers' },
-  { id: 'payments',       label: 'Payment log' },
-  { id: 'commission',     label: 'Commission summary' },
-  { id: 'analytics',      label: 'Analytics' },
   { id: 'verification',   label: 'Verification' },
   { id: 'messages',       label: 'Messages' },
   { id: 'profile',        label: 'Profile' },
@@ -52,9 +61,6 @@ watch(activeTab, t => {
 }, { immediate: true })
 
 const HERO: Record<string, [string, string]> = {
-  payments: ['Keep every sale on record.', 'Log every payment, update its status, and track the 10% commission.'],
-  commission: ['Keep every sale on record.', 'See what each agent has earned from paid sales and rentals.'],
-  analytics: ['Sales analytics', 'Paid sales, commission, and closed deals across every agent.'],
   verification: ['Verify agent licenses.', 'Review PRC license submissions and approve or reject each application.'],
   profile: ['Your profile', 'Your photo and details as agents and clients see them in messages.'],
   messages: ['Messages', 'Talk with agents and clients. Conversations stay in this browser.']
@@ -64,36 +70,27 @@ const heroSub = computed(() => HERO[activeTab.value]?.[1] ?? 'Coordinate client 
 const adminHour = new Date().getHours()
 const adminGreeting = adminHour < 12 ? 'Good morning' : adminHour < 18 ? 'Good afternoon' : 'Good evening'
 const adminFirstName = computed(() => auth.user?.name.split(' ')[0] ?? 'Admin')
-const pendingPay = computed(() => pay.items.filter(p => p.status === 'Pending').length)
 // ---- Overview summary: everything at a glance, each item links to where it is handled
 const face = useFace()
-const money = computed(() => totals(pay.items))
-const sold = computed(() => paidSales(pay.items))
 const overviewKpis = computed(() => [
-  { l: 'Total paid', v: money.value.paidAmount, s: `${pay.items.filter(p => p.status === 'Paid').length} payments marked Paid`, i: 'cash', to: '/admin?tab=payments' },
-  { l: 'Commission earned', v: money.value.earned, s: '10% of paid sales and rent', i: 'building', o: true, to: '/admin?tab=commission' },
-  { l: 'Pending payments', v: money.value.pendingAmount, s: `${pendingPay.value} waiting to be marked Paid`, i: 'clock', to: '/admin?tab=payments' },
-  { l: 'Closed sales', v: sold.value.length, s: `Average ${pesoShort(sold.value.length ? sold.value.reduce((n, p) => n + p.amount, 0) / sold.value.length : 0)} per sale`, i: 'check', n: true, to: '/admin?tab=analytics' }
+  { l: 'Published listings', v: publishedCount.value, s: 'Live property listings', i: 'building', to: '/admin?tab=listing-review' },
+  { l: 'Listings to review', v: reviewCount.value, s: 'Agent submissions awaiting review', i: 'clock', to: '/admin?tab=listing-review' },
+  { l: 'Appointments', v: adminAppts.value.length, s: 'Records returned by the API', i: 'calendar', to: '/admin?tab=appts-offers' },
+  { l: 'Offers', v: adminOffers.value.length, s: 'Records returned by the API', i: 'cash', to: '/admin?tab=appts-offers' }
 ])
 const attention = computed(() => [
-  { label: 'PRC licenses to review', count: creds.pendingCount, to: '/admin?tab=verification', icon: 'shield', urgent: true },
-  { label: 'Buyer IDs to review', count: idChecks.pendingCount, to: '/admin?tab=verification', icon: 'user', urgent: true },
-  { label: 'Payments pending', count: pendingPay.value, to: '/admin?tab=payments', icon: 'cash' },
+  { label: 'PRC licenses to review', count: creds.pendingCredentialsCount, to: '/admin?tab=verification', icon: 'shield', urgent: true },
+  { label: 'Buyer IDs to review', count: idChecks.pendingIdChecksCount, to: '/admin?tab=verification', icon: 'user', urgent: true },
   { label: 'Listings awaiting review', count: reviewCount.value, to: '/admin?tab=listing-review', icon: 'home' },
-  { label: 'Open client requests', count: openReqCount.value, to: '/admin?tab=client-reqs', icon: 'list' },
   { label: 'Unread messages', count: msgStore.unread(auth.user), to: '/admin?tab=messages', icon: 'chat' }
 ])
-const leaders = computed(() => [...new Set(pay.items.map(p => p.agent))]
-  .map(a => ({ a, id: creds.items.find(c => c.fullName === a)?.agentId, ...totals(pay.items.filter(p => p.agent === a)) }))
-  .sort((x, y) => y.earned - x.earned))
-const recentPays = computed(() => [...pay.items].sort((x, y) => y.date.localeCompare(x.date)).slice(0, 4))
 const queue = computed(() => [
   ...creds.items.filter(c => c.status === 'Pending review').map(c => ({ id: c.agentId, name: c.fullName, kind: 'PRC license' })),
   ...idChecks.items.filter(c => c.status === 'Pending review').map(c => ({ id: c.userId, name: nameOf(c.userId, c.fullName), kind: 'Buyer ID' }))
 ])
 
-const badgeOf = (id: string) => id === 'client-reqs' ? openReqCount.value : id === 'listing-review' ? reviewCount.value
-  : id === 'payments' ? pendingPay.value : id === 'verification' ? creds.pendingCount + idChecks.pendingCount : id === 'messages' ? msgStore.unread(auth.user) : 0
+const badgeOf = (id: string) => id === 'listing-review' ? reviewCount.value
+  : id === 'verification' ? creds.pendingCredentialsCount + idChecks.pendingIdChecksCount : id === 'messages' ? msgStore.unread(auth.user) : 0
 // --- Admin Reactive State ---
 
 // 1. Registered Agents
@@ -110,119 +107,60 @@ interface RegisteredAgent {
   rating: number
 }
 
-const agentsList = ref<RegisteredAgent[]>([
-  {
-    id: 'AGT-01',
-    name: 'Daniel Bantillo',
-    email: 'daniel@bahayhub.test',
-    phone: '+63 917 889 4410',
-    license: 'PRC REB #0025561',
-    specialization: 'Residential Sales & Local Properties',
-    verified: true,
-    activeListings: 3,
-    closedDeals: 12,
-    rating: 5.0
-  },
-  {
-    id: 'AGT-02',
-    name: 'John Mark Lugsanay',
-    email: 'johnmark@bahayhub.test',
-    phone: '+63 918 332 5566',
-    license: 'PRC REB #0033964',
-    specialization: 'Lots & Residential Sales',
-    verified: true,
-    activeListings: 3,
-    closedDeals: 9,
-    rating: 5.0
-  },
-  {
-    id: 'AGT-03',
-    name: 'Ace Nathaniel Magbanua',
-    email: 'ace@bahayhub.test',
-    phone: '+63 919 445 6677',
-    license: 'PRC REB #0032518',
-    specialization: 'Commercial Leasing & Condos',
-    verified: true,
-    activeListings: 3,
-    closedDeals: 11,
-    rating: 5.0
-  }
-])
+const agentsList = computed<RegisteredAgent[]>(() => auth.users
+  .filter(user => user.role === 'agent')
+  .map(user => {
+    const publicAgent = agentDirectory.items.find(agent => String(agent.id) === user.id)
+    const credential = creds.of(user.id)
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone || 'Not provided',
+      license: credential?.prcLicenseNo || (credential ? credential.status : 'No application'),
+      specialization: user.title || 'Agent profile',
+      verified: creds.isVerified(user.id),
+      activeListings: publicAgent?.activeListings ?? 0,
+      closedDeals: publicAgent?.closedDeals ?? 0,
+      rating: publicAgent?.rating ?? 0
+    }
+  }))
 
-function toggleAgentVerification(a: RegisteredAgent) {
-  a.verified = !a.verified
-  const msg = a.verified
-    ? `Agent ${a.name} verified! Credentials confirmed.`
-    : `Agent ${a.name} marked as Pending Verification.`
-  ui.toast(msg, a.verified ? 'success' : 'info')
-  logActivity('Agents', `Admin updated verification status for ${a.name} to ${a.verified ? 'Verified' : 'Pending'}`)
+function openAgentVerification() {
+  activeTab.value = 'verification'
 }
 
 const showAddAgentModal = ref(false)
 const newAgentForm = reactive({
-  name: '',
+  firstName: '',
+  lastName: '',
   email: '',
   phone: '',
-  license: '',
-  specialization: 'Residential Sales'
+  password: ''
 })
 
-function addAgent() {
-  if (!newAgentForm.name.trim() || !newAgentForm.email.trim()) {
-    ui.toast('Please provide agent name and email.', 'error')
+async function addAgent() {
+  if (!newAgentForm.firstName.trim() || !newAgentForm.lastName.trim() || !newAgentForm.email.trim() || newAgentForm.password.length < 8) {
+    ui.toast('Enter the agent’s name, email, and a password of at least 8 characters.', 'error')
     return
   }
-  agentsList.value.unshift({
-    id: `AGT-${(agentsList.value.length + 1).toString().padStart(2, '0')}`,
-    name: newAgentForm.name.trim(),
-    email: newAgentForm.email.trim(),
-    phone: newAgentForm.phone.trim() || 'Not provided',
-    license: newAgentForm.license.trim() || 'Not provided',
-    specialization: newAgentForm.specialization,
-    verified: false,
-    activeListings: 0,
-    closedDeals: 0,
-    rating: 5.0
-  })
-  ui.toast(`Agent ${newAgentForm.name.trim()} registered. License verification is still pending.`, 'success')
-  logActivity('Agents', `New agent ${newAgentForm.name} onboarded by Admin`)
-  showAddAgentModal.value = false
-  newAgentForm.name = ''
-  newAgentForm.email = ''
-  newAgentForm.phone = ''
-  newAgentForm.license = ''
+  try {
+    await auth.createAgent({
+      firstName: newAgentForm.firstName.trim(),
+      lastName: newAgentForm.lastName.trim(),
+      email: newAgentForm.email,
+      password: newAgentForm.password,
+      phone: newAgentForm.phone.trim() || undefined
+    })
+    ui.toast('Agent account created. Verification is managed separately.', 'success')
+    showAddAgentModal.value = false
+    Object.assign(newAgentForm, { firstName: '', lastName: '', email: '', phone: '', password: '' })
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The agent account could not be created.', 'error')
+  }
 }
 
-// 2. Client Requests Master Queue
-const requests = computed(() => requestStore.items)
-
-const reqSearch = ref('')
-const reqStatusFilter = ref<string>('All')
-
-const filteredRequests = computed(() => {
-  return requests.value.filter(r => {
-    const matchStatus = reqStatusFilter.value === 'All' || r.statusTag === reqStatusFilter.value
-    const matchSearch = !reqSearch.value.trim() ||
-      r.id.toLowerCase().includes(reqSearch.value.toLowerCase()) ||
-      r.client.toLowerCase().includes(reqSearch.value.toLowerCase()) ||
-      r.property.toLowerCase().includes(reqSearch.value.toLowerCase())
-    return matchStatus && matchSearch
-  })
-})
-
-function assignAgentToRequest(req: ClientRequest, agentName: string) {
-  requestStore.assignAgent(req.id, agentName)
-  ui.toast(`Request ${req.id} assigned to ${agentName}.`, 'success')
-  logActivity('Inquiries', `Assigned ${req.id} to ${agentName}`)
-}
-
-function resolveRequest(req: ClientRequest) {
-  requestStore.updateStatus(req.id, 'Resolved')
-  ui.toast(`Request ${req.id} marked as Resolved.`, 'success')
-  logActivity('Inquiries', `Request ${req.id} closed as Resolved by Admin`)
-}
-
-// 3. Listing Review Queue
+// Listing Review Queue
 interface ModerationListing {
   id: string
   title: string
@@ -237,52 +175,18 @@ interface ModerationListing {
 
 const viewListing = ref('')
 const curListing = computed(() => moderationListings.value.find(l => l.id === viewListing.value))
-const moderationListings = ref<ModerationListing[]>([
-  {
-    id: 'LST-201',
-    title: 'Riverside Modern Villa - Doongan',
-    location: 'Doongan, Butuan City',
-    price: '₱9,200,000',
-    type: 'Single Family Villa',
-    submittedBy: 'John Mark Lugsanay',
-    submittedDate: 'Oct 18, 2026',
-    status: 'Awaiting Review',
-    notes: 'Submitted for verification with title deed and tax declaration attached.'
-  },
-  {
-    id: 'LST-202',
-    title: 'Montilla Blvd Commercial Space',
-    location: 'Montilla Blvd, Butuan City',
-    price: '₱60,000 / mo',
-    type: 'Commercial',
-    submittedBy: 'Ace Nathaniel Magbanua',
-    submittedDate: 'Oct 17, 2026',
-    status: 'Approved & Published',
-    notes: 'Commercial zoning clearance verified with Butuan City Hall.'
-  },
-  {
-    id: 'LST-203',
-    title: 'Ampayon Agricultural / Commercial Land',
-    location: 'Ampayon Highway, Butuan City',
-    price: '₱18,500,000',
-    type: 'Commercial Lot',
-    submittedBy: 'Daniel Bantillo',
-    submittedDate: 'Oct 16, 2026',
-    status: 'Approved & Published',
-    notes: 'Clean title verified. Road right-of-way confirmed.'
-  },
-  {
-    id: 'LST-204',
-    title: 'Bancasi 3BR Family Bungalow',
-    location: 'Bancasi, Butuan City',
-    price: '₱5,800,000',
-    type: 'Residential House',
-    submittedBy: 'John Mark Lugsanay',
-    submittedDate: 'Oct 15, 2026',
-    status: 'Needs Revision',
-    notes: 'Please attach updated floor layout and clear copy of building permit.'
-  }
-])
+const moderationNotes = reactive<Record<string, string>>({})
+const moderationListings = computed<ModerationListing[]>(() => propertyStore.reviewQueue.map(property => ({
+  id: property.id,
+  title: property.title,
+  location: property.location,
+  price: `₱${property.price.toLocaleString('en-PH')}${property.listing === 'rent' ? ' / mo' : ''}`,
+  type: property.type,
+  submittedBy: property.agent.name,
+  submittedDate: property.createdAt ? new Date(property.createdAt).toLocaleDateString('en-PH') : 'Date not provided',
+  status: 'Awaiting Review',
+  notes: property.moderationNote || ''
+})))
 
 const modFilter = ref<string>('All')
 const filteredModeration = computed(() => {
@@ -290,96 +194,21 @@ const filteredModeration = computed(() => {
   return moderationListings.value.filter(l => l.status === modFilter.value)
 })
 
-function setListingStatus(item: ModerationListing, s: ModerationListing['status']) {
-  item.status = s
-  if (s === 'Approved & Published') {
-    ui.toast(`Listing ${item.id} (${item.title}) approved and published!`, 'success')
-    logActivity('Listings', `Admin published listing ${item.id}: ${item.title}`)
-  } else if (s === 'Needs Revision') {
-    ui.toast(`Revision requested for listing ${item.id}.`, 'info')
-    logActivity('Listings', `Admin requested revision for listing ${item.id}`)
-  } else {
-    ui.toast(`Listing ${item.id} marked as ${s}.`, 'info')
-  }
-}
-
-const ownerReviewNotes = reactive<Record<string, string>>({})
-const ownerAgentAssignments = reactive<Record<string, string>>({})
-const assignableOwnerAgents = computed(() => auth.users
-  .filter(user => user.role === 'agent' && creds.isVerified(user.id))
-  .map(user => ({ id: user.id, name: user.name })))
-function reviewOwnerSubmission(id: string, status: OwnerListingStatus) {
-  const submission = ownerListingStore.items.find(item => item.id === id)
-  if (!submission) return
-  ownerListingStore.review(id, status, ownerReviewNotes[id] ?? '')
-  ui.toast(`${submission.propertyTitle}: ${status}.`, status === 'Declined' ? 'info' : 'success')
-  logActivity('Listings', `${submission.propertyTitle} owner submission set to ${status}`)
-}
-async function publishOwnerSubmission(id: string) {
-  const submission = ownerListingStore.items.find(item => item.id === id)
-  const agent = assignableOwnerAgents.value.find(user => user.id === ownerAgentAssignments[id])
-  if (!submission || submission.status !== 'Approved for agent follow-up') {
-    ui.toast('Approve the submission before publishing it.', 'error')
+async function setListingStatus(item: ModerationListing, s: ModerationListing['status'] | 'Approved & Published' | 'Needs Revision' | 'Rejected') {
+  const status = s === 'Approved & Published' ? 'published' : s === 'Needs Revision' ? 'needs_revision' : s === 'Rejected' ? 'rejected' : null
+  if (!status || !auth.accessToken) { ui.toast('Your session has expired. Please log in again.', 'error'); return }
+  const note = moderationNotes[item.id] ?? ''
+  if ((status === 'needs_revision' || status === 'rejected') && note.trim().length < 3) {
+    ui.toast('Enter a review note of at least 3 characters.', 'error')
     return
   }
-  if (!agent) {
-    ui.toast('Choose a verified agent to assign this property to.', 'error')
-    return
+  try {
+    await propertyStore.moderateListing(item.id, status, note, auth.accessToken)
+    ui.toast(status === 'published' ? 'Listing published.' : `Listing marked ${s.toLowerCase()}.`, 'success')
+    if (viewListing.value === item.id) viewListing.value = ''
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The listing could not be reviewed.', 'error')
   }
-  if (!submission.photos.length) {
-    ui.toast('At least one property photo is required before publishing.', 'error')
-    return
-  }
-  const typeByName: Record<string, string> = {
-    'House and lot': 'house-lot',
-    Condominium: 'condominium',
-    Townhouse: 'townhouse',
-    Land: 'land',
-    Commercial: 'commercial',
-    Apartment: 'apartment'
-  }
-  const propertyType = typeByName[submission.propertyType]
-  if (!propertyType) {
-    ui.toast('This property type cannot be published yet.', 'error')
-    return
-  }
-  const property: Property = {
-    id: `owner-listing-${submission.id.toLowerCase()}`,
-    title: submission.propertyTitle,
-    listing: submission.listingType === 'Rent' ? 'rent' : 'sale',
-    type: propertyType,
-    price: submission.askingPrice,
-    location: submission.location,
-    beds: submission.bedrooms,
-    baths: submission.bathrooms,
-    sqm: submission.floorArea,
-    lot: null,
-    stage: 'resale',
-    status: 'available',
-    hoa: 0,
-    development: false,
-    badge: 'Owner listed',
-    tag: submission.listingType === 'Rent' ? 'For Rent' : 'For Sale',
-    note: null,
-    features: [],
-    agent: { name: agent.name, initials: agent.name.split(' ').map(part => part[0]).slice(0, 2).join('').toUpperCase() },
-    images: submission.photos,
-    description: submission.description,
-    cta: null
-  }
-  await propertyStore.load()
-  if (!propertyStore.loaded) {
-    ui.toast(propertyStore.error || 'The public property list could not be loaded.', 'error')
-    return
-  }
-  const assigned = ownerListingStore.assign(id, agent.name, property)
-  if (!assigned) {
-    ui.toast('This submission could not be assigned. Please try again.', 'error')
-    return
-  }
-  propertyStore.syncOwnerListings()
-  ui.toast(`${submission.propertyTitle} is assigned to ${agent.name} as a draft.`, 'success')
-  logActivity('Listings', `${submission.propertyTitle} assigned to ${agent.name} for review`)
 }
 
 // 4. Appointments & Offers Monitor
@@ -390,21 +219,7 @@ interface AdminAppointment {
   property: string
   date: string
   time: string
-  status: 'Confirmed' | 'Pending' | 'Completed'
-}
-
-function adminDateInputValue(date: Date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-function adminDateAfter(days: number) {
-  const date = new Date()
-  date.setHours(12, 0, 0, 0)
-  date.setDate(date.getDate() + days)
-  return adminDateInputValue(date)
+  status: string
 }
 
 function adminAppointmentDateLabel(value: string) {
@@ -412,12 +227,33 @@ function adminAppointmentDateLabel(value: string) {
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(new Date(year, month - 1, day))
 }
 
-const adminAppts = ref<AdminAppointment[]>([
-  { id: 'AP-1', client: 'Maria Santos', agent: 'Daniel Bantillo', property: 'Uptown Butuan 2BR Condominium', date: adminDateAfter(3), time: '10:00 AM', status: 'Confirmed' },
-  { id: 'AP-2', client: 'Carlos Mendoza', agent: 'John Mark Lugsanay', property: 'Downtown Butuan Executive Loft', date: adminDateAfter(5), time: '02:30 PM', status: 'Pending' },
-  { id: 'AP-3', client: 'Dr. Leah Gonzales', agent: 'Ace Nathaniel Magbanua', property: 'Modern Tropical House with Pool', date: adminDateAfter(8), time: '09:00 AM', status: 'Confirmed' },
-  { id: 'AP-4', client: 'Engr. Roberto Gomez', agent: 'Ace Nathaniel Magbanua', property: 'J.C. Aquino Commercial Space', date: adminDateAfter(9), time: '03:00 PM', status: 'Confirmed' }
-])
+const adminAppts = computed<AdminAppointment[]>(() => propertyStore.appointments.map(appointment => {
+  const date = new Date(appointment.scheduledAt)
+  const parts = new Intl.DateTimeFormat('en-PH', {
+    timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(date)
+  const part = (type: string) => parts.find(item => item.type === type)?.value ?? ''
+  const property = propertyStore.items.find(item => item.id === appointment.propertyId)
+  return {
+    id: String(appointment.id),
+    client: appointment.clientName,
+    agent: property?.agent.name || 'Agent',
+    property: appointment.title,
+    date: `${part('year')}-${part('month')}-${part('day')}`,
+    time: new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' }).format(date),
+    status: appointment.status
+  }
+}))
+
+async function updateAdminAppointment(id: string, status: 'confirmed' | 'completed') {
+  if (!auth.accessToken) { ui.toast('Your session has expired. Please log in again.', 'error'); return }
+  try {
+    await propertyStore.updateAppointment(Number(id), status, auth.accessToken)
+    ui.toast(`Appointment marked ${status}.`, 'success')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The appointment could not be updated.', 'error')
+  }
+}
 
 interface AdminOffer {
   id: string
@@ -426,57 +262,64 @@ interface AdminOffer {
   agent: string
   askingPrice: string
   offeredAmount: string
-  status: 'Pending Review' | 'Accepted' | 'Countered' | 'Declined'
+  status: 'Pending' | 'Countered' | 'Accepted' | 'Declined' | 'Withdrawn'
 }
 
-const adminOffers = ref<AdminOffer[]>([
-  { id: 'OF-8801', property: 'Uptown Butuan 2BR Condominium', buyer: 'Engr. Roberto Gomez', agent: 'Daniel Bantillo', askingPrice: '₱4,500,000', offeredAmount: '₱4,250,000', status: 'Pending Review' },
-  { id: 'OF-8794', property: 'Downtown Butuan Executive Loft', buyer: 'Carlos Mendoza', agent: 'John Mark Lugsanay', askingPrice: '₱35,000 / mo', offeredAmount: '₱32,000 / mo', status: 'Countered' },
-  { id: 'OF-8750', property: 'Modern Tropical House with Pool', buyer: 'Dr. Leah Gonzales', agent: 'Ace Nathaniel Magbanua', askingPrice: '₱12,800,000', offeredAmount: '₱12,500,000', status: 'Accepted' }
-])
+const adminOffers = computed<AdminOffer[]>(() => offerStore.items.map(offer => {
+  const rent = offer.listing === 'rent'
+  return {
+    id: offer.id,
+    property: offer.property,
+    buyer: offer.buyer,
+    agent: offer.agent,
+    askingPrice: `₱${offer.askingPrice.toLocaleString('en-PH')}${rent ? ' / mo' : ''}`,
+    offeredAmount: `₱${offer.offeredAmount.toLocaleString('en-PH')}${rent ? ' / mo' : ''}`,
+    status: offer.status
+  }
+}))
 
 const apptsOffersMode = ref<'viewings' | 'offers'>('viewings')
 
 // 5. Activity Audit Log
 interface ActivityEvent {
   id: string
-  category: 'Listings' | 'Agents' | 'Inquiries' | 'System'
+  category: string
   title: string
   time: string
   badgeColor: string
 }
 
-const activityEvents = ref<ActivityEvent[]>([
-  { id: 'EV-101', category: 'Inquiries', title: 'Request REQ-1062 assigned to Agent Ace Nathaniel Magbanua', time: '10 mins ago', badgeColor: 'orange' },
-  { id: 'EV-102', category: 'Agents', title: 'Agent John Mark Lugsanay PRC License renewed & verified', time: '35 mins ago', badgeColor: 'green' },
-  { id: 'EV-103', category: 'Listings', title: 'Listing LST-202 (Montilla Blvd Commercial) published to directory', time: '2 hours ago', badgeColor: 'blue' },
-  { id: 'EV-104', category: 'Inquiries', title: 'New buyer inquiry submitted for Uptown Butuan 2BR Condominium', time: '3 hours ago', badgeColor: 'orange' },
-  { id: 'EV-105', category: 'System', title: 'Local database state snapshot saved in browser storage', time: '5 hours ago', badgeColor: 'navy' }
-])
+interface ApiActivityEvent {
+  id: number
+  category: string
+  action: string
+  message: string
+  link?: string | null
+  createdAt: string
+}
+
+const activityEvents = ref<ActivityEvent[]>([])
+const activityError = ref('')
+if (auth.accessToken) {
+  try {
+    const records = await apiRequest<ApiActivityEvent[]>('/admin/activity?limit=100&page=1', { token: auth.accessToken })
+    activityEvents.value = records.map(record => ({
+      id: String(record.id),
+      category: record.category.charAt(0).toUpperCase() + record.category.slice(1),
+      title: record.message,
+      time: new Date(record.createdAt).toLocaleString('en-PH'),
+      badgeColor: record.category === 'agents' || record.category === 'verification' ? 'green' : record.category === 'listings' ? 'blue' : record.category === 'system' ? 'navy' : 'orange'
+    }))
+  } catch (error) {
+    activityError.value = error instanceof Error ? error.message : 'The activity log could not be loaded.'
+  }
+}
 
 const activityFilter = ref<string>('All')
 const filteredActivity = computed(() => {
   if (activityFilter.value === 'All') return activityEvents.value
   return activityEvents.value.filter(e => e.category === activityFilter.value)
 })
-
-function logActivity(cat: ActivityEvent['category'], title: string) {
-  activityEvents.value.unshift({
-    id: `EV-${101 + activityEvents.value.length}`,
-    category: cat,
-    title,
-    time: 'Just now',
-    badgeColor: cat === 'Agents' ? 'green' : cat === 'Listings' ? 'blue' : 'orange'
-  })
-}
-
-const newAuditNote = ref('')
-function addAuditNote() {
-  if (!newAuditNote.value.trim()) return
-  logActivity('System', `Admin Note: ${newAuditNote.value.trim()}`)
-  ui.toast('Audit note logged.', 'success')
-  newAuditNote.value = ''
-}
 
 async function exportAuditLog() {
   const jsonStr = JSON.stringify(activityEvents.value, null, 2)
@@ -491,10 +334,9 @@ async function exportAuditLog() {
 }
 
 // Stats computed
-const publishedCount = computed(() => moderationListings.value.filter(l => l.status === 'Approved & Published').length + 3)
-const reviewCount = computed(() => moderationListings.value.filter(l => l.status === 'Awaiting Review').length + ownerListingStore.pendingCount)
+const publishedCount = computed(() => propertyStore.items.length)
+const reviewCount = computed(() => propertyStore.reviewQueue.length)
 const verifiedCredentialCount = computed(() => creds.items.filter(c => creds.isVerified(c.agentId)).length)
-const openReqCount = computed(() => requests.value.filter(r => r.statusTag !== 'Resolved').length)
 const tabsWithBadges = computed(() => tabs.map(t => ({ ...t, badge: badgeOf(t.id) })))
 watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true })
 </script>
@@ -540,6 +382,9 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
     <!-- Main Workspace Content -->
     <div class="wrap ws-body">
       <SituationNotice />
+      <div v-if="adminLoadErrors.length" class="alert error" role="alert">
+        <p v-for="(error, index) in adminLoadErrors" :key="index">{{ error }}</p>
+      </div>
       <ContextDrawer :open="!!curListing" :title="curListing?.title ?? ''" :eyebrow="curListing?.id" @close="viewListing = ''">
         <template v-if="curListing">
           <dl class="x-dl">
@@ -567,14 +412,14 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
           <div>
             <p class="ws-section-eyebrow">Admin dashboard · Butuan City</p>
             <h2>{{ adminGreeting }}, {{ adminFirstName }}.</h2>
-            <p class="ws-section-sub">Here’s your overview of sales, agent activity, and items that need attention.</p>
+            <p class="ws-section-sub">Live listing, appointment, offer, and verification records from the BahayHub API.</p>
           </div>
-          <NuxtLink to="/admin?tab=client-reqs" class="btn btn-orange btn-sm">Review client requests →</NuxtLink>
+          <NuxtLink to="/admin?tab=listing-review" class="btn btn-orange btn-sm">Review listings →</NuxtLink>
         </div>
 
         <AttentionStrip :items="attention" />
 
-        <p class="x-ov-label">Money</p>
+        <p class="x-ov-label">Live records</p>
         <div class="ws-stats">
           <NuxtLink v-for="(k, i) in overviewKpis" :key="k.l" v-reveal="i" :to="k.to" class="ws-stat clickable">
             <div class="ws-stat-top"><span class="ws-stat-label">{{ k.l }}</span><span class="ws-stat-icon"><Icon :name="k.i" /></span></div>
@@ -583,36 +428,13 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
           </NuxtLink>
         </div>
 
-        <div class="x-ov-2">
-          <MiniTrend :payments="pay.items" to="/admin?tab=analytics" />
-          <div class="ws-card">
-            <div class="ws-card-header" style="margin-bottom:8px">
-              <div><p class="ws-card-eyebrow">Top agents</p><h3 class="ws-card-title">Commission earned</h3></div>
-              <NuxtLink to="/admin?tab=commission" class="ws-link-btn">Full summary →</NuxtLink>
-            </div>
-            <ol class="x-lead">
-              <li v-for="(r, i) in leaders" :key="r.a">
-                <span class="x-lead-rank">{{ i + 1 }}</span>
-                <img v-if="face(r.id)" :src="face(r.id)" alt="" class="x-ava" /><span v-else class="x-ava x-ava-ph">{{ r.a[0] }}</span>
-                <span class="x-lead-name"><b>{{ r.a }}</b><small>{{ r.count }} payments · {{ pesoShort(r.paidAmount) }} paid</small></span>
-                <span class="x-lead-bar"><i :style="{ width: (leaders[0].earned ? (r.earned / leaders[0].earned) * 100 : 0) + '%' }" /></span>
-                <b class="x-orange">{{ pesoShort(r.earned) }}</b>
-              </li>
-            </ol>
-          </div>
+        <div class="ws-card" style="margin-bottom:18px">
+          <p class="ws-card-eyebrow">Not available in the connected API</p>
+          <h3 class="ws-card-title">Payments, commissions, and sales analytics</h3>
+          <p class="ws-card-sub">These features are hidden until the backend provides payment records and processing endpoints.</p>
         </div>
 
         <div class="x-ov-3">
-          <div class="ws-card">
-            <div class="ws-card-header" style="margin-bottom:6px">
-              <div><p class="ws-card-eyebrow">Payment log</p><h3 class="ws-card-title">Latest payments</h3></div>
-              <NuxtLink to="/admin?tab=payments" class="ws-link-btn">All →</NuxtLink>
-            </div>
-            <NuxtLink v-for="p in recentPays" :key="p.id" :to="`/admin?tab=payments&focus=${p.id}`" class="x-mini-row">
-              <span><b>{{ p.id }}</b> <span class="x-tag" :class="p.type.toLowerCase()">{{ p.type }}</span><small>{{ p.clientName }} · {{ p.agent }}</small></span>
-              <span class="x-mini-side"><b>{{ pesoShort(p.amount) }}</b><span class="x-pill" :class="p.status.toLowerCase()">{{ p.status }}</span></span>
-            </NuxtLink>
-          </div>
           <div class="ws-card">
             <div class="ws-card-header" style="margin-bottom:6px">
               <div><p class="ws-card-eyebrow">Verification</p><h3 class="ws-card-title">Waiting for a decision</h3></div>
@@ -661,46 +483,10 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
             <div class="ws-stat-sub">Active PRC licenses checked</div>
           </div>
 
-          <div class="ws-stat clickable" @click="activeTab = 'client-reqs'">
-            <div class="ws-stat-top">
-              <span class="ws-stat-label">Open client requests</span>
-              <span class="ws-stat-icon"><Icon name="list" /></span>
-            </div>
-            <div class="ws-stat-val">{{ openReqCount }}</div>
-            <div class="ws-stat-sub">In queue needing agent assignment</div>
-          </div>
         </div>
 
         <!-- Main Grid -->
         <div class="ws-grid2 ws-grid2-wide">
-
-          <!-- Assignment Authority -->
-          <div class="ws-card">
-            <div class="ws-card-header">
-              <div>
-                <p class="ws-card-eyebrow">Assignment Authority</p>
-                <h3 class="ws-card-title">Client requests need an owner</h3>
-                <p class="ws-card-sub">Assign any request to one of the verified Agents. The shared local record is immediately visible in the Agent route.</p>
-              </div>
-              <button class="btn btn-orange btn-sm ws-queue-btn" @click="activeTab = 'client-reqs'">Open full request queue →</button>
-            </div>
-
-            <div class="ws-req-list">
-              <div v-for="r in requests.slice(0, 3)" :key="r.id" class="ws-req-row">
-                <div class="ws-req-info">
-                  <b>{{ r.id }}</b>
-                  <p>{{ r.client }} · {{ r.property }}</p>
-                  <small style="color:var(--muted)">Assigned: <b style="color:var(--navy)">{{ r.assignedAgent }}</b></small>
-                </div>
-                <div class="ws-req-badges">
-                  <span :class="['ws-badge', r.statusTag === 'New' ? 'ws-badge-green' : r.statusTag === 'Unassigned' ? 'ws-badge-orange' : 'ws-badge-blue']">
-                    {{ r.statusTag }}
-                  </span>
-                  <span class="ws-badge ws-badge-outline">{{ r.priority }}</span>
-                </div>
-              </div>
-            </div>
-          </div>
 
           <!-- Local Coverage -->
           <div class="ws-card ws-coverage">
@@ -712,92 +498,6 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
               <div class="ws-coverage-row"><span>Total Audit Events</span><b>{{ activityEvents.length }}</b></div>
               <div class="ws-coverage-row"><span>Agent profiles</span><b>{{ agentsList.length }}</b></div>
               <div class="ws-coverage-row"><span>Platform Viewings</span><b>{{ adminAppts.length }}</b></div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ================= TAB: CLIENT REQUESTS ================= -->
-      <section v-else-if="activeTab === 'client-reqs'" class="ws-panel-fade">
-        <div class="ws-section-header-row">
-          <div>
-            <p class="ws-section-eyebrow">Inquiry Routing Queue</p>
-            <h2 class="ws-section-title">Master Client Requests ({{ filteredRequests.length }})</h2>
-            <p class="ws-section-sub">Direct buyer inquiries across all Butuan properties. Assign agents or update progress.</p>
-          </div>
-          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-            <input
-              v-model="reqSearch"
-              class="input"
-              placeholder="Search by client or property..."
-              style="width:240px;height:36px;border-radius:50px;padding:0 16px"
-            />
-            <div class="ws-filter-pills">
-              <button
-                v-for="s in ['All', 'New', 'Unassigned', 'Assigned', 'In Progress', 'Resolved']" :key="s"
-                :class="['pill', { 'active-pill': reqStatusFilter === s }]"
-                :aria-pressed="reqStatusFilter === s"
-                @click="reqStatusFilter = s"
-              >
-                {{ s }}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div class="ws-cards-stack">
-          <div v-for="r in filteredRequests" :key="r.id" class="ws-card ws-req-detail-card">
-            <div class="ws-req-top">
-              <div>
-                <span class="ws-badge ws-badge-navy">{{ r.id }}</span>
-                <span :class="['ws-badge', r.statusTag === 'New' ? 'ws-badge-green' : r.statusTag === 'Unassigned' ? 'ws-badge-orange' : r.statusTag === 'Assigned' ? 'ws-badge-blue' : 'ws-badge-outline']" style="margin-left:6px">
-                  {{ r.statusTag }}
-                </span>
-                <span :class="['ws-badge', r.priority === 'Urgent' ? 'ws-badge-orange' : 'ws-badge-outline']" style="margin-left:4px">
-                  {{ r.priority }} Priority
-                </span>
-                <h3 style="font-size:17px;font-weight:700;color:var(--ink);margin-top:8px">{{ r.client }}</h3>
-                <p style="font-size:13px;color:var(--muted)">Target Property: <b style="color:var(--navy)">{{ r.property }}</b></p>
-              </div>
-
-              <div class="ws-req-contact-info">
-                <span><Icon name="phone" /> {{ r.phone }}</span>
-                <span><Icon name="mail" /> {{ r.email }}</span>
-                <small style="color:var(--muted)">Received: {{ r.date }}</small>
-              </div>
-            </div>
-
-            <div class="ws-req-actions-bar" style="background:var(--bg);border-radius:12px;padding:12px;margin-top:12px">
-              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-                <span style="font-weight:700;font-size:12.5px;color:var(--navy)">Assign Agent:</span>
-                <select
-                  class="select-plain"
-                  style="width:220px;height:34px;border-radius:50px;padding:0 14px;background:#fff"
-                  :value="r.assignedAgent"
-                  @change="assignAgentToRequest(r, ($event.target as HTMLSelectElement).value)"
-                >
-                  <option value="Unassigned">-- Unassigned --</option>
-                  <option v-for="a in agentsList.filter(agent => agent.verified)" :key="a.id" :value="a.name">
-                    {{ a.name }} (Verified)
-                  </option>
-                </select>
-              </div>
-
-              <div class="ws-req-btn-group">
-                <button
-                  v-if="r.statusTag !== 'Resolved'"
-                  class="btn btn-navy btn-sm"
-                  @click="resolveRequest(r)"
-                >
-                  Mark resolved
-                </button>
-                <button
-                  class="btn btn-ghost btn-sm"
-                  @click="r.priority = r.priority === 'Urgent' ? 'Normal' : 'Urgent'; ui.toast(`Priority set to ${r.priority}`, 'info')"
-                >
-                  Toggle priority
-                </button>
-              </div>
             </div>
           </div>
         </div>
@@ -822,24 +522,24 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
           </div>
           <form class="ws-form-grid" @submit.prevent="addAgent">
             <div class="form-row">
-              <label>Agent Full Name</label>
-              <input v-model="newAgentForm.name" class="input" placeholder="e.g. Maria Clara" required />
+              <label>First name</label>
+              <input v-model="newAgentForm.firstName" class="input" maxlength="60" required />
+            </div>
+            <div class="form-row">
+              <label>Last name</label>
+              <input v-model="newAgentForm.lastName" class="input" maxlength="60" required />
             </div>
             <div class="form-row">
               <label>Email Address</label>
-              <input v-model="newAgentForm.email" type="email" class="input" placeholder="daniel@bahayhub.test" required />
+              <input v-model="newAgentForm.email" type="email" class="input" required />
             </div>
             <div class="form-row">
               <label>Phone Number</label>
-              <input v-model="newAgentForm.phone" class="input" placeholder="+63 917 000 0000" />
+              <input v-model="newAgentForm.phone" class="input" />
             </div>
             <div class="form-row">
-              <label>PRC License Number</label>
-              <input v-model="newAgentForm.license" class="input" placeholder="PRC REB #0000000" />
-            </div>
-            <div class="form-row" style="grid-column:1/-1">
-              <label>Specialization</label>
-              <input v-model="newAgentForm.specialization" class="input" placeholder="e.g. Condominium & Commercial Leases" />
+              <label>Temporary password</label>
+              <input v-model="newAgentForm.password" type="password" class="input" minlength="8" maxlength="72" autocomplete="new-password" required />
             </div>
             <div style="grid-column:1/-1;display:flex;justify-content:flex-end;gap:10px;margin-top:10px">
               <button type="button" class="btn btn-ghost btn-sm" @click="showAddAgentModal = false">Cancel</button>
@@ -867,7 +567,7 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
             <div class="ws-agent-metrics-row">
               <div class="ws-agent-metric"><span>Active Listings</span><b>{{ a.activeListings }}</b></div>
               <div class="ws-agent-metric"><span>Closed Deals</span><b>{{ a.closedDeals }}</b></div>
-              <div class="ws-agent-metric"><span>Client Rating</span><b>{{ a.rating }} / 5</b></div>
+              <div class="ws-agent-metric"><span>Client Rating</span><b v-if="a.rating > 0">{{ a.rating }} / 5</b><b v-else>No reviews</b></div>
             </div>
 
             <div class="ws-agent-contact-box">
@@ -876,15 +576,8 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
             </div>
 
             <div class="ws-agent-actions">
-              <button
-                class="btn btn-sm"
-                :class="a.verified ? 'btn-ghost' : 'btn-navy'"
-                @click="toggleAgentVerification(a)"
-              >
-                {{ a.verified ? 'Revoke Verification' : 'Verify Agent License' }}
-              </button>
-              <button class="btn btn-soft btn-sm" @click="activeTab = 'client-reqs'; reqSearch = a.name">
-                View Queue
+              <button class="btn btn-navy btn-sm" @click="openAgentVerification">
+                Review verification
               </button>
             </div>
           </div>
@@ -896,8 +589,8 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
         <div class="ws-section-header-row">
           <div>
             <p class="ws-section-eyebrow">Listing Moderation</p>
-            <h2 class="ws-section-title">Listing Review Queue ({{ filteredModeration.length + ownerListingStore.items.length }})</h2>
-            <p class="ws-section-sub">Review owner advertising requests and agent listing submissions before properties are advertised.</p>
+            <h2 class="ws-section-title">Listing Review Queue ({{ filteredModeration.length }})</h2>
+            <p class="ws-section-sub">Review agent-submitted listings before they are published.</p>
           </div>
           <div class="ws-filter-pills">
             <button
@@ -911,68 +604,7 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
           </div>
         </div>
 
-        <section style="margin-bottom:24px">
-          <div class="ws-section-header-row">
-            <div>
-              <p class="ws-section-eyebrow">Owner applications</p>
-              <h3 class="ws-card-title">Property advertising requests ({{ ownerListingStore.items.length }})</h3>
-              <p class="ws-section-sub">Contact the owner and verify their authority to advertise. Approval here does not publish the property.</p>
-            </div>
-          </div>
-          <div v-if="ownerListingStore.items.length" class="ws-cards-stack">
-            <article v-for="submission in ownerListingStore.items" :key="submission.id" class="ws-card ws-mod-card">
-              <div class="ws-mod-top">
-                <div>
-                  <span class="ws-badge ws-badge-navy">{{ submission.id }}</span>
-                  <span :class="['ws-badge', submission.status === 'Declined' ? 'ws-badge-outline' : ['Approved for agent follow-up', 'Assigned to agent', 'Published'].includes(submission.status) ? 'ws-badge-green' : submission.status === 'Pending review' ? 'ws-badge-orange' : 'ws-badge-blue']" style="margin-left:6px">{{ submission.status }}</span>
-                  <h3 style="font-size:18px;font-weight:700;color:var(--ink);margin-top:7px">{{ submission.propertyTitle }}</h3>
-                  <p style="color:var(--muted)">{{ submission.listingType }} · {{ submission.propertyType }} · {{ submission.location }}<template v-if="submission.address"> · {{ submission.address }}</template></p>
-                  <p style="color:var(--muted)">Owner: <b style="color:var(--navy)">{{ submission.ownerName }}</b> · <a :href="`mailto:${submission.ownerEmail}`">{{ submission.ownerEmail }}</a> · {{ submission.ownerPhone }}</p>
-                  <p v-if="submission.assignedAgent" style="color:var(--muted)">Assigned agent: <b style="color:var(--navy)">{{ submission.assignedAgent }}</b></p>
-                      <p v-if="submission.status === 'Assigned to agent'" class="x-muted">Waiting for the agent to publish this draft.</p>
-                </div>
-                <div class="ws-mod-price">
-                  <b style="font-size:18px;color:var(--ink)">{{ peso(submission.askingPrice) }}<template v-if="submission.listingType === 'Rent'"> / mo</template></b>
-                  <small style="color:var(--muted)">Submitted {{ fmtDate(submission.submittedAt) }}</small>
-                </div>
-              </div>
-              <div class="ws-offer-details-box">
-                <span>{{ submission.bedrooms }} bed · {{ submission.bathrooms }} bath · {{ submission.floorArea }} sqm</span>
-                <p>{{ submission.description }}</p>
-                <p v-if="submission.adminNote"><b>Admin note:</b> {{ submission.adminNote }}</p>
-              </div>
-              <div v-if="submission.photos.length" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
-                <img v-for="(photo, index) in submission.photos" :key="index" :src="photo" :alt="`${submission.propertyTitle} photo ${index + 1}`" style="width:160px;height:120px;object-fit:cover;border-radius:8px" />
-              </div>
-              <p v-else class="x-muted" style="margin-top:10px">No property photos attached.</p>
-              <div class="ws-form-grid" style="margin-top:12px">
-                <div class="form-row">
-                  <label :for="`owner-review-note-${submission.id}`">Note to owner (optional)</label>
-                  <input :id="`owner-review-note-${submission.id}`" v-model="ownerReviewNotes[submission.id]" class="input" placeholder="Next steps or information needed" />
-                </div>
-              </div>
-              <div v-if="submission.status === 'Approved for agent follow-up'" class="ws-form-grid" style="margin-top:12px">
-                <div class="form-row">
-                  <label :for="`owner-agent-${submission.id}`">Assign verified agent</label>
-                  <select :id="`owner-agent-${submission.id}`" v-model="ownerAgentAssignments[submission.id]" class="input">
-                    <option value="">Choose an agent</option>
-                    <option v-for="agent in assignableOwnerAgents" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
-                  </select>
-                </div>
-                <p v-if="!assignableOwnerAgents.length" class="x-muted">There are no verified agents available to assign.</p>
-              </div>
-              <div v-if="!['Assigned to agent', 'Published'].includes(submission.status)" class="ws-mod-actions" style="margin-top:12px">
-                <button class="btn btn-ghost btn-sm" @click="reviewOwnerSubmission(submission.id, 'Contact owner')">Mark contacted</button>
-                <button v-if="submission.status !== 'Approved for agent follow-up'" class="btn btn-navy btn-sm" @click="reviewOwnerSubmission(submission.id, 'Approved for agent follow-up')">Approve for agent follow-up</button>
-                <button v-if="submission.status === 'Approved for agent follow-up'" class="btn btn-navy btn-sm" :disabled="!ownerAgentAssignments[submission.id] || !submission.photos.length" @click="publishOwnerSubmission(submission.id)">Assign as draft</button>
-                <button class="btn btn-ghost btn-sm" @click="reviewOwnerSubmission(submission.id, 'Needs more info')">Request more info</button>
-                <button class="btn btn-soft btn-sm" @click="reviewOwnerSubmission(submission.id, 'Declined')">Decline</button>
-              </div>
-              <NuxtLink v-if="submission.status === 'Published' && submission.publishedProperty" :to="`/property/${submission.publishedProperty.id}`" class="btn btn-ghost btn-sm" style="margin-top:10px">Open public listing</NuxtLink>
-            </article>
-          </div>
-          <p v-else class="x-empty">No owner advertising requests yet.</p>
-        </section>
+        <p class="x-muted" style="margin-bottom:18px">Only agent-submitted listings enter this review queue. Owner-submitted listing intake is not available in the current API.</p>
 
         <div class="ws-section-header-row">
           <div>
@@ -1002,26 +634,18 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
               <b>Compliance Notes:</b> {{ l.notes }}
             </div>
 
+            <div class="form-row" style="margin-top:12px">
+              <label :for="`review-note-${l.id}`">Reviewer note (required for revision or rejection)</label>
+              <input :id="`review-note-${l.id}`" v-model="moderationNotes[l.id]" class="input" maxlength="500" />
+            </div>
             <div class="ws-mod-actions">
-              <button
-                v-if="l.status !== 'Approved & Published'"
-                class="btn btn-navy btn-sm"
-                @click="setListingStatus(l, 'Approved & Published')"
-              >
+              <button class="btn btn-navy btn-sm" @click="setListingStatus(l, 'Approved & Published')">
                 Approve &amp; publish
               </button>
-              <button
-                v-if="l.status !== 'Needs Revision'"
-                class="btn btn-ghost btn-sm"
-                @click="setListingStatus(l, 'Needs Revision')"
-              >
+              <button class="btn btn-ghost btn-sm" @click="setListingStatus(l, 'Needs Revision')">
                 Request revision
               </button>
-              <button
-                v-if="l.status !== 'Rejected'"
-                class="btn btn-soft btn-sm"
-                @click="setListingStatus(l, 'Rejected')"
-              >
+              <button class="btn btn-soft btn-sm" @click="setListingStatus(l, 'Rejected')">
                 Reject
               </button>
               <button class="btn btn-ghost btn-sm" style="margin-left:auto" @click="viewListing = l.id">
@@ -1039,7 +663,7 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
           <div>
             <p class="ws-section-eyebrow">Platform Transactions</p>
             <h2 class="ws-section-title">Platform Viewings &amp; Offers</h2>
-            <p class="ws-section-sub">Oversight of active viewing tours and submitted purchase contracts across Butuan.</p>
+            <p class="ws-section-sub">Appointments and offer records returned by the BahayHub API.</p>
           </div>
           <div class="seg x-filter-seg x-filter-seg-2" role="group">
             <button type="button" :aria-pressed="apptsOffersMode === 'viewings'" @click="apptsOffersMode = 'viewings'">
@@ -1063,14 +687,11 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
               </div>
               <div style="display:flex;align-items:center;gap:10px">
                 <span :class="['ws-badge', a.status === 'Confirmed' ? 'ws-badge-green' : 'ws-badge-orange']">{{ a.status }}</span>
-                <button
-                  class="btn btn-ghost btn-sm"
-                  @click="a.status = a.status === 'Confirmed' ? 'Completed' : 'Confirmed'; ui.toast(`Appointment marked as ${a.status}`, 'info')"
-                >
-                  Update
-                </button>
+                <button v-if="a.status === 'Pending'" class="btn btn-ghost btn-sm" @click="updateAdminAppointment(a.id, 'confirmed')">Confirm</button>
+                <button v-if="a.status === 'Confirmed'" class="btn btn-ghost btn-sm" @click="updateAdminAppointment(a.id, 'completed')">Mark complete</button>
               </div>
             </div>
+            <p v-if="!adminAppts.length" class="x-empty">No appointments are currently recorded.</p>
           </div>
         </div>
 
@@ -1091,14 +712,12 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
                 </span>
               </div>
             </div>
+            <p v-if="!adminOffers.length" class="x-empty">No offers are currently recorded.</p>
           </div>
         </div>
       </section>
 
       <!-- ================= TAB: ACTIVITY AUDIT ================= -->
-      <PaymentsPanel v-else-if="activeTab === 'payments'" mode="admin" />
-      <PaymentsPanel v-else-if="activeTab === 'commission'" mode="admin" summary />
-      <SalesAnalytics v-else-if="activeTab === 'analytics'" scope="admin" />
       <div v-else-if="activeTab === 'verification'"><VerificationAdmin /><BuyerVerificationAdmin /></div>
       <MessagesPanel v-else-if="activeTab === 'messages'" />
       <ProfileEditor v-else-if="activeTab === 'profile'" />
@@ -1113,7 +732,7 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
           <div class="ws-audit-controls">
             <div class="ws-filter-pills">
               <button
-                v-for="f in ['All', 'Listings', 'Agents', 'Inquiries', 'System']" :key="f"
+                v-for="f in ['All', 'Listings', 'Agents', 'Inquiries', 'Appointments', 'Reservations', 'Offers', 'Payments', 'Verification', 'System']" :key="f"
                 :class="['pill', { 'active-pill': activityFilter === f }]"
                 :aria-pressed="activityFilter === f"
                 @click="activityFilter = f"
@@ -1125,20 +744,7 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
           </div>
         </div>
 
-        <!-- Add Manual Audit Note -->
-        <div class="ws-card" style="margin-bottom:18px;padding:16px">
-          <form class="ws-audit-note-form" @submit.prevent="addAuditNote">
-            <input
-              v-model="newAuditNote"
-              class="input ws-audit-note-input"
-              placeholder="Add an audit note..."
-            />
-            <button type="submit" class="btn btn-navy btn-sm ws-audit-note-submit">
-              + Log Note
-            </button>
-          </form>
-        </div>
-
+        <p v-if="activityError" class="alert error" role="alert">{{ activityError }}</p>
         <div class="ws-card">
           <div class="ws-activity-list">
             <div v-for="ev in filteredActivity" :key="ev.id" class="ws-activity-row">
@@ -1148,6 +754,7 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
                 <small>{{ ev.time }}</small>
               </div>
             </div>
+            <p v-if="!filteredActivity.length && !activityError" class="x-empty">No activity records are available.</p>
           </div>
         </div>
       </section>

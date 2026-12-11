@@ -1,35 +1,72 @@
 import { defineStore } from 'pinia'
+import { apiRequest, ApiError } from '~/utils/api'
 
 export type Role = 'client' | 'agent' | 'admin'
-export interface User { id: string; name: string; email: string; role: Role }
-interface StoredUser extends User { hash: string }
-
-const SESSION_KEY = 'bahayhub_session'
-const USERS_KEY = 'bahayhub_users'
-
-// Demo accounts for the midterm (frontend only, no backend yet)
-const DEMO = [
-  { id: 'u-client', name: 'Maria Santos', email: 'client@bahayhub.test', password: 'client123', role: 'client' as Role },
-  { id: 'seed-dan', name: 'Daniel Bantillo', email: 'daniel@bahayhub.test', password: 'daniel123', role: 'agent' as Role },
-  { id: 'seed-jm', name: 'John Mark Lugsanay', email: 'johnmark@bahayhub.test', password: 'johnmark123', role: 'agent' as Role },
-  { id: 'seed-ace', name: 'Ace Nathaniel Magbanua', email: 'ace@bahayhub.test', password: 'ace123', role: 'agent' as Role },
-  { id: 'u-admin', name: 'Anthony Adlawon', email: 'admin@bahayhub.test', password: 'admin123', role: 'admin' as Role }
-]
-
-async function hash(email: string, password: string) {
-  const text = `${email.toLowerCase()}::${password}`
-  try {
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
-    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('')
-  } catch {
-    return btoa(text)
-  }
+export interface User {
+  id: string
+  name: string
+  email: string
+  role: Role
+  phone?: string | null
+  status?: string
+  prcVerified?: boolean
+  photoUrl?: string | null
+  title?: string | null
+  about?: string | null
 }
+
+interface ApiUser {
+  id: number
+  name: string
+  firstName?: string
+  lastName?: string
+  email: string
+  role: Role
+  phone?: string | null
+  status?: string
+  prcVerified?: boolean
+  photoUrl?: string | null
+  title?: string | null
+  about?: string | null
+}
+
+interface ApiDirectoryUser extends ApiUser {
+  id: number
+  firstName?: string
+  lastName?: string
+}
+
+interface AuthResponse {
+  accessToken: string
+  refreshToken?: string
+  expiresIn: number
+  user: ApiUser
+}
+
+interface SignupData {
+  name: string
+  email: string
+  password: string
+  role: Exclude<Role, 'admin'>
+  phone: string
+  verification: Record<string, string | number | boolean>
+}
+
+const SESSION_KEY = 'bahayhub_api_session'
+
+const toUser = (user: ApiUser): User => ({
+  ...user,
+  id: String(user.id),
+  name: user.name || [user.firstName, user.lastName].filter(Boolean).join(' ')
+})
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
     user: null as User | null,
-    users: [] as StoredUser[],
+    users: [] as User[],
+    accessToken: '',
+    refreshToken: '',
+    authError: '',
     ready: false
   }),
   getters: {
@@ -38,71 +75,178 @@ export const useAuthStore = defineStore('auth', {
   },
   actions: {
     async hydrate() {
-      if (this.ready) return
-      try {
-        const raw = localStorage.getItem(USERS_KEY)
-        this.users = raw ? JSON.parse(raw) : []
-        this.users = this.users.filter(u =>
-          u.id !== 'u-agent'
-          && u.email !== 'agent@bahayhub.test'
-          && u.email !== 'rica@bahayhub.test'
-        )
-        const seeded: StoredUser[] = []
-        for (const d of DEMO) {
-          const have = this.users.find(u => u.email === d.email)
-          if (have && have.name !== d.name) have.name = d.name // keep demo names in step with seeded payments
-          if (!have) {
-            seeded.push({ id: d.id, name: d.name, email: d.email, role: d.role, hash: await hash(d.email, d.password) })
-          }
-        }
-        this.users.push(...seeded)
-        localStorage.setItem(USERS_KEY, JSON.stringify(this.users))
-        // Session uses sessionStorage (clears on tab/browser close)
-        const s = sessionStorage.getItem(SESSION_KEY)
-        if (s) {
-          this.user = JSON.parse(s)
-          const fresh = this.users.find(u => u.id === this.user!.id) // pick up a renamed demo account
-          if (fresh && this.user) this.user.name = fresh.name
-        }
-      } catch { /* storage unavailable */ }
+      if (this.ready || import.meta.server) return
       this.ready = true
+      localStorage.removeItem('bahayhub_users')
+      sessionStorage.removeItem('bahayhub_session')
+
+      const raw = sessionStorage.getItem(SESSION_KEY)
+      if (!raw) return
+
+      try {
+        const stored = JSON.parse(raw) as Pick<AuthResponse, 'accessToken' | 'refreshToken'>
+        this.accessToken = stored.accessToken || ''
+        this.refreshToken = stored.refreshToken || ''
+        if (!this.accessToken && !this.refreshToken) {
+          this.clearSession()
+          return
+        }
+
+        try {
+          const user = await apiRequest<ApiUser>('/auth/me', { token: this.accessToken })
+          this.user = toUser(user)
+          await this.loadRoleData()
+        } catch (error) {
+          if (!(error instanceof ApiError) || error.status !== 401) throw error
+          await this.refreshSession()
+        }
+      } catch (error) {
+        this.authError = error instanceof Error ? error.message : 'Your session could not be restored.'
+        this.clearSession()
+      }
+    },
+    async refreshSession() {
+      const result = await apiRequest<AuthResponse>('/auth/refresh', {
+        method: 'POST',
+        body: this.refreshToken ? { refreshToken: this.refreshToken } : {}
+      })
+      this.setSession(result)
+      await this.loadRoleData()
     },
     async login(email: string, password: string, role: Role) {
       await this.hydrate()
-      const found = this.users.find(u => u.email === email.trim().toLowerCase())
-      if (!found) return { ok: false, error: 'No account found with that email.' }
-      if (found.hash !== await hash(found.email, password)) return { ok: false, error: 'Incorrect password. Please try again.' }
-      if (found.role !== role) return { ok: false, error: `This account is a ${found.role} account. Use the ${found.role} sign-in tab.` }
-      this.setSession(found)
-      return { ok: true }
+      this.authError = ''
+      try {
+        const result = await apiRequest<AuthResponse>('/auth/login', {
+          method: 'POST',
+          body: { email: email.trim().toLowerCase(), password, role }
+        })
+        this.setSession(result)
+        await this.loadRoleData()
+        return { ok: true as const }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Could not sign in.'
+        this.authError = message
+        return { ok: false as const, error: message }
+      }
     },
-    async signup(data: { name: string; email: string; password: string; role: Role }) {
-      await this.hydrate()
-      const email = data.email.trim().toLowerCase()
-      if (this.users.find(u => u.email === email)) return { ok: false, error: 'An account with this email already exists.' }
-      const user: StoredUser = { id: 'u-' + Date.now(), name: data.name.trim(), email, role: data.role, hash: await hash(email, data.password) }
-      this.users.push(user)
-      localStorage.setItem(USERS_KEY, JSON.stringify(this.users))
-      // Do NOT auto-login — user must sign in manually after registration
-      return { ok: true, id: user.id }
+    async signup(data: SignupData) {
+      this.authError = ''
+      try {
+        const result = await apiRequest<{ user: ApiUser; requiresApproval: boolean; message: string }>('/auth/register', {
+          method: 'POST',
+          body: {
+            role: data.role,
+            fullName: data.name.trim(),
+            email: data.email.trim().toLowerCase(),
+            password: data.password,
+            phone: data.phone.replace(/[\s-]/g, ''),
+            acceptTerms: true,
+            ...data.verification
+          }
+        })
+        return { ok: true as const, id: String(result.user.id), requiresApproval: result.requiresApproval }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Could not create the account.'
+        this.authError = message
+        return { ok: false as const, error: message }
+      }
     },
-    setSession(u: StoredUser | User) {
-      usePropertyStore().hydrateLocal()
-      this.user = { id: u.id, name: u.name, email: u.email, role: u.role }
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(this.user))
+    setSession(result: AuthResponse) {
+      this.accessToken = result.accessToken
+      this.refreshToken = result.refreshToken || ''
+      this.user = toUser(result.user)
+      useProfileStore().items[this.user.id] = {
+        photo: this.user.photoUrl || '',
+        phone: this.user.phone || '',
+        title: this.user.title || '',
+        about: this.user.about || '',
+        updatedAt: ''
+      }
+      if (import.meta.client) {
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify({
+          accessToken: this.accessToken,
+          refreshToken: this.refreshToken
+        }))
+      }
     },
-    // Demo only: lets the admin preview what each role sees
-    async switchDemoRole(role: Role) {
-      const u = this.users.find(x => role === 'agent'
-        ? x.email === 'daniel@bahayhub.test'
-        : x.email === `${role}@bahayhub.test`)
-      if (u) this.setSession(u)
+    async loadUsers() {
+      if (this.user?.role !== 'admin' || !this.accessToken || import.meta.server) return
+      const users = await apiRequest<ApiDirectoryUser[]>('/users?limit=50&page=1', { token: this.accessToken })
+      this.users = users.map(user => toUser(user))
     },
-    logout() {
-      const p = usePropertyStore()
-      p.saved = []; p.inquiries = [] // nothing from a previous account stays on screen
+    async createAgent(data: { firstName: string; lastName: string; email: string; password: string; phone?: string }) {
+      if (this.user?.role !== 'admin' || !this.accessToken) throw new Error('Administrator access is required to create an agent account.')
+      const user = await apiRequest<ApiUser>('/users', {
+        method: 'POST',
+        token: this.accessToken,
+        body: {
+          ...data,
+          email: data.email.trim().toLowerCase(),
+          roleName: 'agent'
+        }
+      })
+      const mapped = toUser(user)
+      this.users.unshift(mapped)
+      return mapped
+    },
+    async loadRoleData() {
+      if (!this.user || !this.accessToken || import.meta.server) return
+      const offers = useOfferStore()
+      await offers.load(this.accessToken)
+      if (this.user.role === 'client') {
+        const properties = usePropertyStore()
+        const checks = useIdCheckStore()
+        try {
+          await properties.loadFavorites(this.accessToken)
+        } catch (error) {
+          properties.error = error instanceof Error ? error.message : 'Saved properties could not be loaded.'
+        }
+        try {
+          await checks.loadMine(this.accessToken)
+        } catch (error) {
+          checks.error = error instanceof Error ? error.message : 'Your identity status could not be loaded.'
+        }
+      } else if (this.user.role === 'agent') {
+        const credentials = useCredentialStore()
+        try {
+          await credentials.loadMine(this.accessToken)
+        } catch (error) {
+          credentials.error = error instanceof Error ? error.message : 'Your license status could not be loaded.'
+        }
+      } else {
+        try {
+          await this.loadUsers()
+        } catch (error) {
+          this.authError = error instanceof Error ? error.message : 'The user directory could not be loaded.'
+        }
+      }
+    },
+    clearSession() {
       this.user = null
-      sessionStorage.removeItem(SESSION_KEY)
+      this.accessToken = ''
+      this.refreshToken = ''
+      this.users = []
+      const properties = usePropertyStore()
+      properties.saved = []
+      properties.appointments = []
+      const offers = useOfferStore()
+      offers.items = []
+      offers.loaded = false
+      offers.error = ''
+      if (import.meta.client) sessionStorage.removeItem(SESSION_KEY)
+    },
+    async logout() {
+      const token = this.accessToken
+      const refreshToken = this.refreshToken
+      this.clearSession()
+      if (!token && !refreshToken) return
+
+      await apiRequest('/auth/logout', {
+        method: 'POST',
+        token,
+        body: refreshToken ? { refreshToken } : {}
+      })
     }
   }
 })

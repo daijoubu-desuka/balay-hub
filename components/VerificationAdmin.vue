@@ -1,17 +1,37 @@
 <script setup lang="ts">
 const creds = useCredentialStore()
+const auth = useAuthStore()
 const ui = useUiStore()
 useFocusRow()
 const rejecting = ref('')
 const reason = ref('')
 const reasonErr = ref('')
 
-function approve(id: string, name: string) { creds.review(id, true); ui.toast(`${name} is now PRC Verified.`, 'success') }
-function reject(id: string, name: string) {
+onMounted(async () => {
+  try {
+    await creds.loadQueue(auth.accessToken)
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The verification queue could not be loaded.', 'error')
+  }
+})
+
+async function approve(id: string, name: string) {
+  try {
+    await creds.review(id, true, '', auth.accessToken)
+    ui.toast(`${name} is now PRC Verified.`, 'success')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The agent application could not be approved.', 'error')
+  }
+}
+async function reject(id: string, name: string) {
   if (reason.value.trim().length < 5) { reasonErr.value = 'Write a reason (at least 5 characters). The agent will see it.'; ui.toast('Please add a rejection reason.', 'error'); return }
-  creds.review(id, false, reason.value.trim())
-  ui.toast(`${name}'s license was rejected.`, 'info')
-  rejecting.value = ''; reason.value = ''; reasonErr.value = ''
+  try {
+    await creds.review(id, false, reason.value.trim(), auth.accessToken)
+    ui.toast(`${name}'s license was rejected.`, 'info')
+    rejecting.value = ''; reason.value = ''; reasonErr.value = ''
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The application could not be rejected.', 'error')
+  }
 }
 const viewing = ref<string>('')
 const cur = computed(() => creds.items.find(c => c.agentId === viewing.value))
@@ -69,16 +89,16 @@ const cls = (s: string) => (s === 'Verified' ? 'paid' : s === 'Pending review' ?
             <span>PRC license photo</span>
             <div class="x-evidence-item">
               <b>{{ cur.document }}</b>
-              <CredentialEvidenceView v-if="cur.licenseEvidenceId" :file-id="cur.licenseEvidenceId" :file-name="cur.document" />
-              <small v-else class="x-muted">Demo record · no uploaded file</small>
+              <a v-if="cur.licenseUrl" :href="cur.licenseUrl" target="_blank" rel="noopener noreferrer">Open document</a>
+              <small v-else class="x-muted">No document link is available.</small>
             </div>
           </li>
           <li v-for="f in cur.files" :key="f.label">
             <span>{{ f.label }}</span>
             <div class="x-evidence-item">
               <b>{{ f.name }}</b>
-              <CredentialEvidenceView v-if="f.evidenceId" :file-id="f.evidenceId" :file-name="f.name" />
-              <small v-else class="x-muted">Demo record · no uploaded file</small>
+              <a v-if="f.url" :href="f.url" target="_blank" rel="noopener noreferrer">Open document</a>
+              <small v-else class="x-muted">No document link is available.</small>
             </div>
           </li>
         </ul>
