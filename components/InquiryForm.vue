@@ -1,7 +1,6 @@
 <script setup lang="ts">
 const props = defineProps<{ propertyId: string; title: string; compact?: boolean }>()
 const emit = defineEmits<{ sent: [] }>()
-const store = usePropertyStore()
 const requestStore = useRequestStore()
 const auth = useAuthStore()
 const ui = useUiStore()
@@ -22,41 +21,40 @@ const errors = computed(() => {
   if (!isPhone(form.phone)) e.phone = 'Use a PH mobile number, for example 09171234567.'
   if (!form.date) e.date = 'Choose a preferred viewing date.'
   else if (form.date < today) e.date = 'The date cannot be in the past.'
-  if (form.message.length > 300) e.message = 'Keep your message under 300 characters.'
+  if (form.message.length > 1700) e.message = 'Keep your message under 1,700 characters.'
   return e
 })
 const show = (k: string) => (touched[k] ? errors.value[k] : '')
 
 async function submit() {
   if (sending.value) return
+  if (!auth.user || !auth.accessToken || auth.user.role !== 'client') {
+    ui.toast('Sign in with a client account to send an inquiry.', 'error')
+    return
+  }
   Object.keys(form).forEach(k => (touched[k] = true))
   if (Object.keys(errors.value).length) {
     ui.toast('Please fix the highlighted fields.', 'error')
     return
   }
+  const message = [
+    `Inquiry for ${props.title}.`,
+    `Name: ${form.name.trim()}. Email: ${form.email.trim()}. Phone: ${form.phone.trim()}.`,
+    `Preferred viewing date: ${form.date}.`,
+    form.message.trim()
+  ].filter(Boolean).join('\n')
   sending.value = true
-  await new Promise(r => setTimeout(r, 700)) // simulated request (no backend yet)
-  const inquiry = store.addInquiry({ propertyId: props.propertyId, title: props.title, ...form, name: form.name.trim() })
-  const property = store.byId(props.propertyId)
-  requestStore.addRequest({
-    client: inquiry.name,
-    phone: inquiry.phone,
-    email: inquiry.email,
-    property: inquiry.title,
-    propertyId: inquiry.propertyId,
-    price: property ? new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 0 }).format(property.price) : 'Price on request',
-    status: 'New',
-    statusTag: 'Unassigned',
-    assignedAgent: 'Unassigned',
-    priority: 'Normal',
-    notes: [`Preferred viewing date: ${inquiry.date}.`, inquiry.message.trim()].filter(Boolean).join(' '),
-    date: new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(inquiry.sent))
-  })
-  sending.value = false
-  ui.toast('Viewing request saved in this browser and added to the admin queue.', 'success')
-  form.phone = ''; form.date = ''; form.message = ''
-  Object.keys(touched).forEach(k => (touched[k] = false))
-  emit('sent')
+  try {
+    await requestStore.submit(props.propertyId, message, auth.accessToken)
+    ui.toast('Your inquiry was sent to the property team.', 'success')
+    form.phone = ''; form.date = ''; form.message = ''
+    Object.keys(touched).forEach(k => (touched[k] = false))
+    emit('sent')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'Your inquiry could not be sent. Please try again.', 'error')
+  } finally {
+    sending.value = false
+  }
 }
 </script>
 
@@ -89,9 +87,10 @@ async function submit() {
       <textarea :id="`m-${propertyId}`" v-model="form.message" class="input" rows="3" :aria-invalid="!!show('message')" @blur="touched.message = true" />
       <Transition name="err"><p v-if="show('message')" class="err" role="alert">{{ show('message') }}</p></Transition>
     </div>
-    <button class="btn btn-orange btn-lg" style="width:100%" :disabled="sending">
+    <button class="btn btn-orange btn-lg" style="width:100%" :disabled="sending || !auth.accessToken || auth.user?.role !== 'client'">
       <span v-if="sending" class="spinner" /><template v-else>Send request <Icon name="arrow" /></template>
     </button>
-    <p class="fine" style="border:0;padding-top:10px">Saved in this browser only. An admin can assign it to an agent.</p>
+    <p v-if="!auth.accessToken || auth.user?.role !== 'client'" class="fine" style="border:0;padding-top:10px">Sign in with a client account to send an inquiry.</p>
+    <p v-else class="fine" style="border:0;padding-top:10px">Your request is sent securely to the property team.</p>
   </form>
 </template>

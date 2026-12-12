@@ -9,11 +9,8 @@ const messageAgent = useMessageAgent()
 const face = useFace()
 const router = useRouter()
 await store.load()
-const pay = usePaymentStore()
-const myDeals = computed(() => pay.items.filter(p => p.clientId === auth.user?.id || p.clientName === auth.user?.name))
 const offerStore = useOfferStore()
 const myOffers = computed(() => offerStore.forClient(auth.user?.id ?? ''))
-const offerCounterDraft = reactive<Record<string, string>>({})
 const ownerListingStore = useOwnerListingStore()
 const myOwnerSubmissions = computed(() => ownerListingStore.forOwner(auth.user?.id ?? ''))
 const showOwnerForm = ref(false)
@@ -70,15 +67,13 @@ async function setOwnerPhotos(event: Event) {
   }
   if (ownerPhotoError.value) input.value = ''
 }
-function respondToCounter(id: string, status: 'Accepted' | 'Declined') {
-  offerStore.respond(id, status)
-  ui.toast(status === 'Accepted' ? 'You accepted the counteroffer.' : 'You declined the counteroffer.', status === 'Accepted' ? 'success' : 'info')
-}
-function counterAgentOffer(id: string) {
-  const amount = Number(offerCounterDraft[id])
-  if (!(amount > 0)) { ui.toast('Enter a counteroffer greater than zero.', 'error'); return }
-  offerStore.counterBack(id, amount)
-  ui.toast('Your counteroffer was sent to the agent.', 'success')
+async function respondToCounter(id: string, status: 'Accepted' | 'Declined') {
+  try {
+    await offerStore.respond(id, status, auth.accessToken)
+    ui.toast(status === 'Accepted' ? 'You accepted the counteroffer.' : 'You declined the counteroffer.', status === 'Accepted' ? 'success' : 'info')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The offer could not be updated.', 'error')
+  }
 }
 function submitOwnerListing() {
   ownerFormTouched.value = true
@@ -215,16 +210,16 @@ function out() { ui.logoutConfirm = true }
             <div class="form-row" style="grid-column:1/-1">
               <label for="owner-photos">Property photos (1–5)</label>
               <input id="owner-photos" class="input" type="file" accept="image/jpeg,image/png,image/webp" multiple :aria-invalid="ownerFormTouched && (!!ownerFormErrors.photos || !!ownerPhotoError)" @change="setOwnerPhotos" />
-              <p class="x-muted" style="font-size:13px">JPG, PNG, or WebP; up to 5 photos, 5 MB each. Photos are resized for this browser-based demo.</p>
+              <p class="x-muted" style="font-size:13px">JPG, PNG, or WebP; up to 5 photos, 5 MB each. Photos are resized before being saved in this browser.</p>
               <p v-if="ownerFormTouched && ownerFormErrors.photos" class="err" role="alert">{{ ownerFormErrors.photos }}</p>
               <p v-if="ownerPhotoError" class="err" role="alert">{{ ownerPhotoError }}</p>
               <div v-if="ownerPhotoPreviews.length" style="display:flex;gap:10px;flex-wrap:wrap">
                 <img v-for="(photo, index) in ownerPhotoPreviews" :key="index" :src="photo" :alt="`Property photo preview ${index + 1}`" style="width:110px;height:82px;object-fit:cover;border-radius:8px" />
               </div>
             </div>
-            <p class="x-muted" style="grid-column:1/-1;font-size:13px">This demo stores photos and submissions in this browser only; they are not securely uploaded or shared across devices. Do not include title numbers or upload identity/ownership documents. An admin should verify your authority before publishing.</p>
+            <p class="x-muted" style="grid-column:1/-1;font-size:13px">Owner submissions are currently saved only in this browser; the API does not provide an owner-submission endpoint, so these details and photos are not sent to the server or shared across devices. Do not include title numbers or upload identity/ownership documents. An admin should verify your authority before publishing.</p>
             <div style="grid-column:1/-1;display:flex;justify-content:flex-end">
-              <button type="submit" class="btn btn-navy">Send for review →</button>
+              <button type="submit" class="btn btn-navy">Save local submission →</button>
             </div>
           </form>
           <div v-if="myOwnerSubmissions.length" style="display:grid;gap:10px;margin-top:18px">
@@ -236,26 +231,9 @@ function out() { ui.logoutConfirm = true }
                 <p v-if="submission.adminNote" style="margin-top:4px">{{ submission.adminNote }}</p>
                 <NuxtLink v-if="submission.publishedProperty" :to="`/property/${submission.publishedProperty.id}`" class="btn btn-ghost btn-sm" style="margin-top:8px">View published listing</NuxtLink>
               </div>
-              <span class="x-pill" :class="submission.status === 'Declined' ? 'refunded' : ['Approved for agent follow-up', 'Published'].includes(submission.status) ? 'paid' : 'pending'">{{ submission.status }}</span>
+              <span class="x-pill" :class="submission.status === 'Declined' ? 'refunded' : submission.status === 'Approved for agent follow-up' ? 'paid' : 'pending'">{{ submission.status }}</span>
             </div>
           </div>
-        </section>
-        <section class="panel">
-          <h2 style="font-size:20px;margin-bottom:14px">My properties and deals</h2>
-          <div v-if="myDeals.length" style="display:grid;gap:10px">
-            <div v-for="deal in myDeals" :key="deal.id" class="inq">
-              <div>
-                <b>{{ deal.propertyTitle }}</b>
-                <p style="color:var(--muted);font-size:13px">{{ deal.type }} · {{ deal.location }} · {{ deal.agent }}</p>
-                <p v-if="deal.type === 'Rent'" style="margin-top:4px;color:var(--muted);font-size:13px">{{ pesoC(deal.monthlyRent || 0) }}/month × {{ deal.leaseMonths }} months</p>
-              </div>
-              <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
-                <b>{{ pesoC(deal.amount) }}</b>
-                <span class="x-pill" :class="deal.status.toLowerCase()">{{ deal.status === 'Paid' ? 'Paid / Closed' : deal.status }}</span>
-              </div>
-            </div>
-          </div>
-          <p v-else style="color:var(--muted)">No property sale or rental deal is linked to your account yet.</p>
         </section>
         <section class="panel">
           <h2 style="font-size:20px;margin-bottom:14px">My offers</h2>
@@ -266,7 +244,6 @@ function out() { ui.logoutConfirm = true }
                 <p style="color:var(--muted);font-size:13px">{{ offer.listing === 'rent' ? 'Rental offer' : 'Purchase offer' }} · Agent {{ offer.agent }}</p>
                 <p style="margin-top:4px">
                   Your offer: <b>{{ peso(offer.offeredAmount) }}{{ offer.listing === 'rent' ? '/ month' : '' }}</b>
-                  <template v-if="offer.listing === 'rent'"> · {{ offer.leaseMonths }} months</template>
                 </p>
                 <p v-if="offer.counterAmount" style="color:var(--muted);font-size:13px">
                   Agent counteroffer: <b>{{ peso(offer.counterAmount) }}{{ offer.listing === 'rent' ? '/ month' : '' }}</b>
@@ -277,10 +254,6 @@ function out() { ui.logoutConfirm = true }
                 <div v-if="offer.status === 'Countered'" style="display:flex;gap:6px">
                   <button class="btn btn-navy btn-sm" @click="respondToCounter(offer.id, 'Accepted')">Accept counter</button>
                   <button class="btn btn-ghost btn-sm" @click="respondToCounter(offer.id, 'Declined')">Decline</button>
-                </div>
-                <div v-if="offer.status === 'Countered'" style="display:flex;gap:6px">
-                  <input v-model="offerCounterDraft[offer.id]" class="input" style="max-width:145px" type="number" min="1" :placeholder="offer.listing === 'rent' ? 'Monthly counter' : 'Counter price'" :aria-label="`Your counteroffer for ${offer.property}`" />
-                  <button class="btn btn-ghost btn-sm" @click="counterAgentOffer(offer.id)">Counter back</button>
                 </div>
               </div>
             </div>

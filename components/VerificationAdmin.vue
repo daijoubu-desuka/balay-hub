@@ -5,13 +5,34 @@ useFocusRow()
 const rejecting = ref('')
 const reason = ref('')
 const reasonErr = ref('')
+const saving = ref(false)
+const auth = useAuthStore()
 
-function approve(id: string, name: string) { creds.review(id, true); ui.toast(`${name} is now PRC Verified.`, 'success') }
-function reject(id: string, name: string) {
+async function approve(id: string, name: string) {
+  if (!auth.accessToken || saving.value) return
+  saving.value = true
+  try {
+    await creds.review(id, true, '', auth.accessToken)
+    ui.toast(`${name} is now PRC Verified.`, 'success')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The license could not be approved.', 'error')
+  } finally {
+    saving.value = false
+  }
+}
+async function reject(id: string, name: string) {
   if (reason.value.trim().length < 5) { reasonErr.value = 'Write a reason (at least 5 characters). The agent will see it.'; ui.toast('Please add a rejection reason.', 'error'); return }
-  creds.review(id, false, reason.value.trim())
-  ui.toast(`${name}'s license was rejected.`, 'info')
-  rejecting.value = ''; reason.value = ''; reasonErr.value = ''
+  if (!auth.accessToken || saving.value) return
+  saving.value = true
+  try {
+    await creds.review(id, false, reason.value.trim(), auth.accessToken)
+    ui.toast(`${name}'s license was rejected.`, 'info')
+    rejecting.value = ''; reason.value = ''; reasonErr.value = ''
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The license could not be rejected.', 'error')
+  } finally {
+    saving.value = false
+  }
 }
 const viewing = ref<string>('')
 const cur = computed(() => creds.items.find(c => c.agentId === viewing.value))
@@ -51,7 +72,7 @@ const cls = (s: string) => (s === 'Verified' ? 'paid' : s === 'Pending review' ?
       <template v-if="cur">
         <p><span class="x-pill" :class="cls(cur.status)">{{ cur.status }}</span></p>
         <div class="x-match" style="margin:14px 0">
-          <IdCard :src="cur.licenseUrl" :face="face(cur.agentId)" :name="cur.fullName" kind="prc" label="PRC license" :number="cur.prcLicenseNo" />
+          <IdCard :src="cur.licenseUrl" kind="prc" label="PRC license" />
           <figure class="x-idcard"><img v-if="face(cur.agentId)" :src="face(cur.agentId)" :alt="`2x2 photo of ${cur.fullName}`" class="x-selfie" /><div v-else class="x-selfie x-noface">No photo</div><figcaption>2x2 photo · compare the face</figcaption></figure>
         </div>
         <dl class="x-dl">
@@ -69,16 +90,16 @@ const cls = (s: string) => (s === 'Verified' ? 'paid' : s === 'Pending review' ?
             <span>PRC license photo</span>
             <div class="x-evidence-item">
               <b>{{ cur.document }}</b>
-              <CredentialEvidenceView v-if="cur.licenseEvidenceId" :file-id="cur.licenseEvidenceId" :file-name="cur.document" />
-              <small v-else class="x-muted">Demo record · no uploaded file</small>
+              <CredentialEvidenceView v-if="cur.licenseUrl" :url="cur.licenseUrl" :file-name="cur.document" />
+              <small v-else class="x-muted">The uploaded document URL is not available.</small>
             </div>
           </li>
           <li v-for="f in cur.files" :key="f.label">
             <span>{{ f.label }}</span>
             <div class="x-evidence-item">
               <b>{{ f.name }}</b>
-              <CredentialEvidenceView v-if="f.evidenceId" :file-id="f.evidenceId" :file-name="f.name" />
-              <small v-else class="x-muted">Demo record · no uploaded file</small>
+              <CredentialEvidenceView v-if="f.url" :url="f.url" :file-name="f.name" :type="f.type" />
+              <small v-else class="x-muted">The uploaded document URL is not available.</small>
             </div>
           </li>
         </ul>

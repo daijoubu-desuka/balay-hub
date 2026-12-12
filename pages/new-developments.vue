@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { unsplashSrcset } from '~/utils/unsplash'
+import { apiRequest } from '~/utils/api'
 
 useHead({
   title: 'New Developments in Butuan | BahayHub',
@@ -13,35 +14,43 @@ const heroImage = U('photo-1600585154340-be6161a56a0c', 1800)
 const heroSrcset = unsplashSrcset(heroImage, [640, 960, 1280, 1800])
 const hide = (e: Event) => ((e.target as HTMLImageElement).style.visibility = 'hidden')
 
-const developments = [
-  {
-    id: 'nd1', name: 'Baan Riverside Residences', developer: 'Mindanao Homes Corp.',
-    location: 'Baan Riverside, Butuan City', type: 'Master-planned subdivision', img: U('photo-1564013799919-ab600027ffc6'),
-    units: 240, phase: 'Phase 2 · Pre-selling', price: 3.2, completion: 'Q4 2026', status: 'Pre-selling', hot: true,
-    features: ['Guarded entrance', 'Clubhouse and pool', 'Green parks', 'Underground drainage'],
-    description: 'A master-planned riverside community offering 240 lots and house-and-lot packages. Phase 1 is sold out; Phase 2 is open for reservation.'
-  },
-  {
-    id: 'nd2', name: 'J.C. Aquino Executive Lofts', developer: 'Northgate Realty',
-    location: 'J.C. Aquino Avenue, Butuan City', type: 'Mid-rise condominium', img: U('photo-1545324418-cc1a3fa10c00'),
-    units: 120, phase: 'Phase 1 · Turnover', price: 2.8, completion: 'Ready now', status: 'Ready for occupancy', hot: false,
-    features: ['24/7 CCTV', 'Rooftop lounge', 'Backup generator', 'Smart door locks'],
-    description: "Butuan's first mid-rise executive lofts on the city's commercial corridor. Studio to 2-bedroom units, fully fitted."
-  },
-  {
-    id: 'nd3', name: 'Villa Kananga Heights', developer: 'SunEast Properties',
-    location: 'Villa Kananga, Butuan City', type: 'Affordable subdivision', img: U('photo-1568605114967-8130f3a36994'),
-    units: 380, phase: 'Phase 3 · Open lots', price: 1.1, completion: 'Q2 2027', status: 'Pre-selling', hot: false,
-    features: ['Concrete road network', 'Solar street lights', "Children's playground", 'Community hall'],
-    description: 'Affordable house-and-lot packages in one of Butuan’s fastest-growing residential zones. Built for first-time owners and OFW investors.'
+interface ApiDevelopment {
+  id: number
+  slug: string
+  name: string
+  developerName: string
+  projectType: string
+  stage: string
+  priceFrom?: number | null
+  unitsTotal: number
+  phaseLabel?: string | null
+  completionLabel?: string | null
+  highlights: string[]
+  description?: string | null
+  imageUrl?: string | null
+  featured: boolean
+  location: string
+  listedUnits: number
+}
+
+const developments = ref<ApiDevelopment[]>([])
+const loading = ref(true)
+const loadError = ref('')
+onMounted(async () => {
+  try {
+    developments.value = await apiRequest<ApiDevelopment[]>('/developments?limit=50&page=1')
+  } catch (error) {
+    loadError.value = error instanceof Error ? error.message : 'New developments could not be loaded.'
+  } finally {
+    loading.value = false
   }
-]
-const stats = [
-  { v: String(developments.length), l: 'Active projects' },
-  { v: developments.reduce((n, d) => n + d.units, 0).toLocaleString() + ' units', l: 'Across all phases' },
-  { v: '₱' + Math.min(...developments.map(d => d.price)) + 'M', l: 'Starting price' },
-  { v: String(developments.filter(d => d.completion === 'Ready now').length), l: 'Ready for occupancy' }
-]
+})
+const stats = computed(() => [
+  { v: String(developments.value.length), l: 'Active projects' },
+  { v: developments.value.reduce((n, d) => n + d.unitsTotal, 0).toLocaleString() + ' units', l: 'Across all phases' },
+  { v: developments.value.some(d => d.priceFrom) ? `₱${(Math.min(...developments.value.flatMap(d => d.priceFrom ? [d.priceFrom] : [])) / 1_000_000).toFixed(1)}M` : '—', l: 'Starting price' },
+  { v: String(developments.value.filter(d => d.stage === 'ready_for_occupancy').length), l: 'Ready for occupancy' }
+])
 
 const phases = [
   { title: 'Reservation', desc: 'Secure your unit with a reservation fee and lock in the pre-selling price.' },
@@ -60,6 +69,7 @@ const faqs = [
 const activeFaq = ref<number | null>(0)
 function browseAll() { router.push('/browse') }
 function browseItem(name: string) { router.push({ path: '/browse', query: { q: name.split(' ').slice(0, 2).join(' ') } }) }
+const stageLabel = (stage: string) => stage === 'ready_for_occupancy' ? 'Ready for occupancy' : stage === 'resale' ? 'Resale' : 'Pre-selling'
 </script>
 
 <template>
@@ -93,32 +103,35 @@ function browseItem(name: string) { router.push({ path: '/browse', query: { q: n
             <p>Pre-selling and ready-for-occupancy projects across Butuan City. Prices and availability are reviewed monthly.</p>
           </div>
         </div>
-        <div class="ph-grid3">
+        <p v-if="loadError" class="err" role="alert">{{ loadError }}</p>
+        <div v-else-if="loading" class="ph-grid3"><div v-for="n in 3" :key="n" class="skeleton" style="height:420px;border-radius:20px" /></div>
+        <div v-else-if="!developments.length" class="empty"><Icon name="home" /><h3>No new developments are listed</h3><p class="x-muted">Check back later for project updates.</p></div>
+        <div v-else class="ph-grid3">
           <article v-for="(d, i) in developments" :key="d.id" v-reveal="i" class="ph-card">
             <div class="ph-media">
-              <img :src="d.img" :srcset="unsplashSrcset(d.img, [320, 480, 720, 1000])" sizes="(max-width: 680px) 100vw, 50vw" :alt="`${d.name}, ${d.type.toLowerCase()} in ${d.location}`" loading="lazy" @error="hide" />
+              <img :src="d.imageUrl || U('photo-1600585154340-be6161a56a0c')" :srcset="unsplashSrcset(d.imageUrl || U('photo-1600585154340-be6161a56a0c'), [320, 480, 720, 1000])" sizes="(max-width: 680px) 100vw, 50vw" :alt="`${d.name}, ${d.projectType.toLowerCase()} in ${d.location}`" loading="lazy" @error="hide" />
               <div class="ph-chips">
-                <span class="ph-chip" :class="d.completion === 'Ready now' ? 'ok' : ''">{{ d.status }}</span>
-                <span v-if="d.hot" class="ph-chip hot">Selling fast</span>
+                <span class="ph-chip" :class="d.stage === 'ready_for_occupancy' ? 'ok' : ''">{{ stageLabel(d.stage) }}</span>
+                <span v-if="d.featured" class="ph-chip hot">Featured</span>
               </div>
-              <div class="ph-on-photo"><small>Units from</small><b>₱{{ d.price }}M</b></div>
+              <div v-if="d.priceFrom" class="ph-on-photo"><small>Units from</small><b>₱{{ (d.priceFrom / 1_000_000).toFixed(1) }}M</b></div>
             </div>
             <div class="ph-body">
-              <p class="ph-dev">{{ d.developer }}</p>
+              <p class="ph-dev">{{ d.developerName }}</p>
               <h3>{{ d.name }}</h3>
-              <p class="ph-loc"><Icon name="pin" />{{ d.location }}</p>
-              <p class="ph-desc">{{ d.description }}</p>
+              <p class="ph-loc"><Icon name="pin" />{{ d.location }}, Butuan City</p>
+              <p class="ph-desc">{{ d.description || 'Project details will be updated by the developer.' }}</p>
               <dl class="ph-facts">
-                <div><dt>Type</dt><dd>{{ d.type }}</dd></div>
-                <div><dt>Units</dt><dd>{{ d.units }}</dd></div>
-                <div><dt>Phase</dt><dd>{{ d.phase }}</dd></div>
-                <div><dt>Completion</dt><dd>{{ d.completion }}</dd></div>
+                <div><dt>Type</dt><dd>{{ d.projectType }}</dd></div>
+                <div><dt>Units</dt><dd>{{ d.unitsTotal }}</dd></div>
+                <div><dt>Phase</dt><dd>{{ d.phaseLabel || stageLabel(d.stage) }}</dd></div>
+                <div><dt>Completion</dt><dd>{{ d.completionLabel || 'To be announced' }}</dd></div>
               </dl>
               <ul class="ph-feats">
-                <li v-for="f in d.features" :key="f"><Icon name="check" />{{ f }}</li>
+                <li v-for="f in d.highlights" :key="f"><Icon name="check" />{{ f }}</li>
               </ul>
               <div class="ph-foot">
-                <span class="x-muted">{{ d.units }} units · {{ d.phase.split(' · ')[1] }}</span>
+                <span class="x-muted">{{ d.listedUnits }} listed unit{{ d.listedUnits === 1 ? '' : 's' }}</span>
                 <button class="btn btn-navy" @click="browseItem(d.name)">See listings →</button>
               </div>
             </div>
@@ -146,7 +159,7 @@ function browseItem(name: string) { router.push({ path: '/browse', query: { q: n
       </div>
     </section>
 
-    <section class="ph-section">
+    <section id="faq" class="ph-section">
       <div class="wrap ph-faq">
         <div class="ph-head" style="margin:0">
           <div>

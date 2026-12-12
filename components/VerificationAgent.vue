@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { savePrcEvidence } from '~/composables/useCredentialEvidence'
-
 const auth = useAuthStore()
 const creds = useCredentialStore()
 const ui = useUiStore()
@@ -23,15 +21,14 @@ const checklist = computed(() => {
 async function submit() {
   if (submitting.value) return
   show.value = true
-  if (Object.keys(prcErrors(form)).length || !auth.user) { ui.toast('Please fix the highlighted fields.', 'error'); return }
+  if (Object.keys(prcErrors(form)).length || !auth.user || !auth.accessToken) { ui.toast('Please fix the highlighted fields and sign in again.', 'error'); return }
   submitting.value = true
   try {
-    const evidence = await savePrcEvidence(auth.user.id, form)
-    creds.submit({ agentId: auth.user.id, fullName: auth.user.name, ...credFrom(form, evidence) })
+    await creds.submit(form, auth.accessToken)
     Object.assign(form, newPrcForm()); show.value = false; open.value = false
-    ui.toast('License and evidence saved in this browser for admin review.', 'success')
-  } catch {
-    ui.toast('Your evidence could not be saved in this browser. Check available storage and try again.', 'error')
+    ui.toast('License and evidence submitted for admin review.', 'success')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'Your verification documents could not be uploaded.', 'error')
   } finally {
     submitting.value = false
   }
@@ -47,7 +44,7 @@ const cls = (s: string) => (s === 'Verified' ? 'paid' : s === 'Pending review' ?
       <template v-if="cred">
         <p style="margin:10px 0"><span class="x-pill" :class="cls(cred.status)">{{ cred.status }}</span> <VerifiedBadge v-if="cred.status === 'Verified'" /></p>
         <div class="x-match" style="margin:12px 0">
-          <IdCard :src="cred.licenseUrl" :face="face(cred.agentId)" :name="cred.fullName" kind="prc" label="PRC license" :number="maskPrc(cred.prcLicenseNo)" />
+          <IdCard :src="cred.licenseUrl" kind="prc" label="PRC license" />
           <figure class="x-idcard"><img v-if="face(cred.agentId)" :src="face(cred.agentId)" alt="Your 2x2 photo" class="x-selfie" /><figcaption>Your 2x2 photo</figcaption></figure>
         </div>
         <p class="x-muted">{{ maskPrc(cred.prcLicenseNo) }} · {{ cred.licenseType }} · expires {{ fmtMonth(cred.expiryDate) }}</p>

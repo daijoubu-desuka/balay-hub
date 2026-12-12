@@ -7,31 +7,31 @@ useHead({
 const sections = [
   {
     heading: 'Information entered on the site',
-    paragraphs: ['Depending on the features you use, BahayHub may store information you enter, including:'],
+    paragraphs: ['Depending on the features you use, information you submit is sent to the BahayHub API service and may include:'],
     bullets: [
-      'Account name, email address, role, and password hash.',
+      'Account name, email address, role, phone number, and authentication/session information.',
       'Profile details, saved properties, inquiries, messages, reviews, and notifications.',
       'Identity-check and agent-verification details, which may include phone numbers, ID details, PRC license information, TIN, and uploaded evidence files.'
     ]
   },
   {
-    heading: 'Where information is stored',
+    heading: 'How information is handled',
     paragraphs: [
-      'The current site stores this information in your browser on your device, using browser storage such as localStorage, sessionStorage, and IndexedDB. It is not synchronized to a BahayHub server. A session is kept for the current browser session; other saved information may remain until you clear the site data in your browser.',
-      'Because data stays in the browser, it is not automatically available to an agent or administrator using another device or browser. Anyone with access to your device and browser profile may be able to access locally stored information.'
+      'Account and application records are handled by the BahayHub API service hosted at bahayhub-backend-zj5f.onrender.com. Authenticated requests use a session token kept in sessionStorage in your browser. Logging out removes the local session but does not delete records already submitted to the service.',
+      'Owner property submissions are currently stored in this browser only and are not synchronized to the API. Do not treat those submissions as received by an agent or administrator on another device.'
     ]
   },
   {
     heading: 'Third-party content',
     paragraphs: [
-      'The site may load fonts, property and profile images, or map content from Google Fonts, Unsplash, Random User, and OpenStreetMap. When your browser requests those resources, the relevant provider may receive technical connection information such as your IP address and browser details. The site host may also process standard request data to deliver the pages. These providers handle information under their own privacy policies.'
+      'The site may load fonts, property and profile images, or map content from Google Fonts, Unsplash, and OpenStreetMap. When your browser requests those resources, the relevant provider may receive technical connection information such as your IP address and browser details. The API is hosted by Render. These providers handle information under their own privacy policies.'
     ]
   },
   {
     heading: 'Your choices and sensitive information',
     paragraphs: [
-      'You can clear BahayHub site data through your browser settings. This may remove saved accounts, messages, inquiries, preferences, and uploaded evidence from this device. Logging out ends your current session but does not remove all locally saved information.',
-      'Browser storage is not a secure document-submission service. Do not enter real identity, tax, or professional-license information unless you understand that it remains on this device and is not securely submitted for remote review.'
+      'You can clear BahayHub site data through your browser settings to remove the local session and browser-only owner submissions. This does not delete account, message, inquiry, offer, or verification records already submitted to the API.',
+      'Identity and professional verification documents are uploaded for authorized review. Submit only information you are required and willing to provide. Contact the BahayHub service operator for questions about access, correction, or deletion of server-held records.'
     ]
   }
 ]
@@ -42,7 +42,7 @@ const sections = [
     title="Privacy Policy"
     last-updated="December 7, 2026"
     last-updated-date="2026-12-07"
-    introduction="This policy describes how information is handled by the BahayHub site in its current configuration."
+    introduction="This policy describes how information is handled by the BahayHub site and its connected API service."
     :sections="sections"
   />
 </template>

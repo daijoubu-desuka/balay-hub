@@ -30,16 +30,20 @@ const iconFor = (f: string) => {
   return 'check'
 }
 
-function toggle() {
+async function toggle() {
   if (!auth.isLoggedIn) {
     ui.toast('Please log in to save homes.', 'info')
     router.push({ path: '/login', query: { redirect: route.fullPath } })
     return
   }
-  const now = store.toggleSaved(p.item.id)
-  pop.value = true
-  setTimeout(() => (pop.value = false), 400)
-  ui.toast(now ? 'Saved to your homes.' : 'Removed from saved homes.', now ? 'success' : 'info')
+  try {
+    const saved = await store.toggleSaved(p.item.id)
+    pop.value = true
+    setTimeout(() => (pop.value = false), 400)
+    ui.toast(saved ? 'Saved to your homes.' : 'Removed from saved homes.', saved ? 'success' : 'info')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'This home could not be saved.', 'error')
+  }
 }
 </script>
 

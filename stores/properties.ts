@@ -16,6 +16,7 @@ export interface Property {
 export interface Appointment {
   id: number
   propertyId: string
+  agentId: string
   title: string
   scheduledAt: string
   notes: string
@@ -31,7 +32,7 @@ interface ApiAppointment {
   scheduledAt: string
   notes?: string | null
   status: string
-  property?: { title?: string; location?: string }
+  property?: { title?: string; location?: string; agentId?: number }
   client?: { firstName?: string; lastName?: string; phone?: string | null }
 }
 
@@ -41,6 +42,7 @@ const mapAppointment = (appointment: ApiAppointment): Appointment => {
   return {
     id: appointment.id,
     propertyId: String(appointment.propertyId),
+    agentId: String(appointment.property?.agentId ?? ''),
     title: appointment.property?.title || property?.title || 'Property viewing',
     scheduledAt: appointment.scheduledAt,
     notes: appointment.notes || '',
@@ -289,7 +291,7 @@ export const usePropertyStore = defineStore('properties', {
       bedrooms: number
       bathrooms: number
       floorAreaSqm?: number
-      address: { street: string; barangay: string; locality: string; city: string }
+      address: { street: string; barangay: string; locality?: string; city?: string; province?: string }
       saveAsDraft: boolean
     }, token: string) {
       const property = await apiRequest<ApiProperty>('/properties', { method: 'POST', token, body: input })
@@ -312,7 +314,7 @@ export const usePropertyStore = defineStore('properties', {
       const appointments = await apiRequest<ApiAppointment[]>('/appointments?limit=50&page=1', { token })
       this.appointments = appointments.map(mapAppointment)
     },
-    async updateAppointment(id: number, status: 'confirmed' | 'completed', token: string) {
+    async updateAppointment(id: number, status: 'confirmed' | 'completed' | 'cancelled', token: string) {
       const appointment = await apiRequest<ApiAppointment>(`/appointments/${id}`, {
         method: 'PATCH',
         token,
@@ -322,13 +324,6 @@ export const usePropertyStore = defineStore('properties', {
       const index = this.appointments.findIndex(item => item.id === id)
       if (index >= 0) this.appointments.splice(index, 1, mapped)
       else this.appointments.unshift(mapped)
-    },
-    syncOwnerListings() {
-      // Legacy UI hooks call this after owner-listing state changes.
-      // API listings are authoritative, so this compatibility hook
-      // intentionally refreshes only through the API-backed load action.
-      if (this.loaded) return
-      return this.load()
     },
     retry() {
       this.loaded = false

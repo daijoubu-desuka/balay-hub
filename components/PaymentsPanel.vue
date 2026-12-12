@@ -15,10 +15,18 @@ const filter = ref<'All' | 'Sale' | 'Rent'>('All')
 const rows = computed(() => list.value.filter(p => filter.value === 'All' || p.type === filter.value))
 const all = computed(() => totals(list.value))
 const sale = computed(() => totals(list.value, 'Sale'))
-const agents = computed(() => [...new Set(pay.items.map(p => p.agent))])
+const agents = computed(() => auth.users.filter(user => user.role === 'agent').map(user => user.name))
 const showModal = ref(false)
-const ready = ref(false) // short skeleton on first view
-onMounted(() => setTimeout(() => (ready.value = true), 350))
+const ready = ref(false)
+onMounted(async () => {
+  try {
+    await pay.load(auth.accessToken)
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'Deal records could not be loaded.', 'error')
+  } finally {
+    ready.value = true
+  }
+})
 
 const kpis = computed(() => admin
   ? [
@@ -37,11 +45,15 @@ const kpis = computed(() => admin
 const amountText = (p: (typeof pay.items)[number]) =>
   p.type === 'Rent' ? `${pesoC(p.monthlyRent ?? 0)}/month x ${p.leaseMonths} months` : pesoC(p.amount)
 
-function change(id: string, e: Event) {
+async function change(id: string, e: Event) {
   const v = (e.target as HTMLSelectElement).value as PayStatus
-  pay.setStatus(id, v, 'Admin')
-  ui.toast(`${id} marked ${v}.`, 'success')
-  setTimeout(() => (pay.changedId = ''), 600)
+  try {
+    await pay.setStatus(id, v, auth.accessToken)
+    ui.toast(`${id} marked ${v}.`, 'success')
+    setTimeout(() => (pay.changedId = ''), 600)
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The deal status could not be updated.', 'error')
+  }
 }
 function exportCsv() {
   downloadCsv('bahayhub-payments.csv', [
@@ -51,7 +63,15 @@ function exportCsv() {
 }
 const viewing = ref('')
 const cur = computed(() => pay.items.find(p => p.id === viewing.value))
-function setStatus(id: string, v: PayStatus) { pay.setStatus(id, v, 'Admin'); ui.toast(`${id} marked ${v}.`, 'success'); viewing.value = '' }
+async function setStatus(id: string, v: PayStatus) {
+  try {
+    await pay.setStatus(id, v, auth.accessToken)
+    ui.toast(`${id} marked ${v}.`, 'success')
+    viewing.value = ''
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The deal status could not be updated.', 'error')
+  }
+}
 const countFmt = (n: number) => String(n)
 </script>
 
@@ -72,7 +92,7 @@ const countFmt = (n: number) => String(n)
           <div>
             <p class="ws-card-eyebrow">{{ admin ? 'Payment log' : 'My deals' }}</p>
             <h3 class="ws-card-title">{{ admin ? 'Every payment on record' : 'Every deal under your name' }}</h3>
-            <p class="ws-card-sub" style="margin-bottom:0">{{ admin ? 'Admins see all payments and can update their status. Changes are saved in this browser.' : 'New deals stay Pending until an admin marks them Paid. You cannot change a status.' }}</p>
+            <p class="ws-card-sub" style="margin-bottom:0">{{ admin ? 'Admins see all deals and can update their status. Changes are saved to the server.' : 'New deals stay Pending until an admin marks them Paid. You cannot change a status.' }}</p>
           </div>
         </div>
         <div class="ws-payments-toolbar">
@@ -84,6 +104,7 @@ const countFmt = (n: number) => String(n)
         </div>
 
         <div v-if="!ready" class="x-skel" aria-busy="true"><i v-for="n in 4" :key="n" /></div>
+        <p v-else-if="pay.error" class="err" role="alert">{{ pay.error }}</p>
         <p v-else-if="!rows.length" class="x-empty">No {{ filter === 'All' ? '' : filter.toLowerCase() + ' ' }}deals yet. Use “{{ admin ? 'Record payment' : 'Record deal' }}” to add one.</p>
         <TransitionGroup v-else name="row" tag="div" class="x-rows">
           <div v-for="p in rows" :key="p.id" class="x-row" :data-focus="p.id" :class="{ flash: pay.changedId === p.id }">

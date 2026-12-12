@@ -8,15 +8,16 @@ useHead({
 
 const store = usePropertyStore()
 await store.load()
+const directory = useAgentDirectoryStore()
+await directory.load()
 const agents = useAgents()
 const face = useFace()
 const heroImage = 'https://images.unsplash.com/photo-1479839672679-a46483c0e7c8?auto=format&fit=crop&w=1920&q=80'
 const heroSrcset = unsplashSrcset(heroImage, [640, 960, 1280, 1920])
 
-const directoryAgentNames = new Set(['Daniel Bantillo', 'John Mark Lugsanay', 'Ace Nathaniel Magbanua'])
 const shown = computed(() => {
   return agents.value
-    .filter(a => a.verified && directoryAgentNames.has(a.name))
+    .filter(a => a.verified)
     .sort((a, b) => b.rating - a.rating)
 })
 const initials = (n: string) => n.split(' ').filter(Boolean).slice(0, 2).map(p => p[0]).join('')
@@ -38,7 +39,8 @@ const hide = (e: Event) => ((e.target as HTMLImageElement).style.visibility = 'h
     <section class="ph-section" style="padding-top:28px">
       <div class="wrap">
         <p class="x-muted" aria-live="polite" style="margin-bottom:14px">{{ shown.length }} PRC-verified agent{{ shown.length === 1 ? '' : 's' }} in Butuan City</p>
-        <div v-if="!store.loaded && store.loading" class="ph-grid3"><div v-for="n in 2" :key="n" class="skeleton" style="height:340px;border-radius:20px" /></div>
+        <div v-if="!directory.loaded && !directory.error" class="ph-grid3"><div v-for="n in 2" :key="n" class="skeleton" style="height:340px;border-radius:20px" /></div>
+        <p v-else-if="directory.error" class="err" role="alert">{{ directory.error }}</p>
         <div v-else-if="!shown.length" class="empty"><Icon name="search" /><h3>No PRC-verified agents available</h3><p class="x-muted">Please check back later for verified agents in Butuan City.</p></div>
         <div v-else class="ph-grid3">
           <NuxtLink v-for="(a, i) in shown" :key="a.slug" v-reveal="i" :to="`/agents/${a.slug}`" class="ph-card x-agent-card">

@@ -33,9 +33,10 @@ const errors = computed(() => {
   return result
 })
 const touched = ref(false)
+const sending = ref(false)
 const total = computed(() => Number(form.amount) * (isRent.value ? Number(form.leaseMonths) : 1))
 
-function submit() {
+async function submit() {
   touched.value = true
   const client = auth.user
   if (Object.keys(errors.value).length || !client || client.role !== 'client') return
@@ -44,26 +45,24 @@ function submit() {
     emit('close')
     return
   }
-  offers.submit({
-    propertyId: props.property.id,
-    property: props.property.title,
-    listing: props.property.listing,
-    askingPrice: props.property.price,
-    offeredAmount: Number(form.amount),
-    ...(isRent.value ? {
-      leaseMonths: Number(form.leaseMonths),
-      advanceMonths: Number(form.advanceMonths),
-      securityMonths: Number(form.securityMonths),
-      moveInDate: form.moveInDate
-    } : {}),
-    clientId: client.id,
-    buyer: client.name,
-    buyerEmail: client.email,
-    agent: props.property.agent.name,
-    message: form.message.trim(),
-  })
-  ui.toast('Your offer was sent to the agent.', 'success')
-  emit('close')
+  if (!auth.accessToken || sending.value) return
+  sending.value = true
+  const terms = [
+    form.message.trim(),
+    ...(isRent.value ? [`Lease: ${form.leaseMonths} months`, `Proposed move-in: ${form.moveInDate}`] : [])
+  ].filter(Boolean).join(' · ')
+  const depositNote = isRent.value
+    ? `${form.advanceMonths} months advance; ${form.securityMonths} months security deposit`
+    : undefined
+  try {
+    await offers.submit(props.property.id, { offeredAmount: Number(form.amount), terms, depositNote }, auth.accessToken)
+    ui.toast('Your offer was sent to the agent.', 'success')
+    emit('close')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'Your offer could not be sent.', 'error')
+  } finally {
+    sending.value = false
+  }
 }
 </script>
 
@@ -121,7 +120,7 @@ function submit() {
           <p class="x-muted" style="margin-top:10px;font-size:12px">This is a non-binding offer request. Do not send money through this form.</p>
           <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px">
             <button type="button" class="btn btn-ghost" @click="emit('close')">Cancel</button>
-            <button type="submit" class="btn btn-orange">Send offer →</button>
+            <button type="submit" class="btn btn-orange" :disabled="sending"><span v-if="sending" class="spinner" /><template v-else>Send offer →</template></button>
           </div>
         </form>
       </div>

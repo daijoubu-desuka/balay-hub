@@ -194,6 +194,18 @@ export const useAuthStore = defineStore('auth', {
       if (!this.user || !this.accessToken || import.meta.server) return
       const offers = useOfferStore()
       await offers.load(this.accessToken)
+      const requests = useRequestStore()
+      try {
+        await requests.load(this.accessToken)
+      } catch (error) {
+        requests.error = error instanceof Error ? error.message : 'Client inquiries could not be loaded.'
+      }
+      const messages = useMessageStore()
+      try {
+        await messages.load(this.user, this.accessToken)
+      } catch (error) {
+        messages.error = error instanceof Error ? error.message : 'Messages could not be loaded.'
+      }
       if (this.user.role === 'client') {
         const properties = usePropertyStore()
         const checks = useIdCheckStore()
@@ -207,18 +219,68 @@ export const useAuthStore = defineStore('auth', {
         } catch (error) {
           checks.error = error instanceof Error ? error.message : 'Your identity status could not be loaded.'
         }
+        try {
+          await properties.loadAppointments(this.accessToken)
+        } catch (error) {
+          properties.error = error instanceof Error ? error.message : 'Your appointments could not be loaded.'
+        }
       } else if (this.user.role === 'agent') {
         const credentials = useCredentialStore()
+        const properties = usePropertyStore()
+        const payments = usePaymentStore()
+        await properties.load()
         try {
           await credentials.loadMine(this.accessToken)
         } catch (error) {
           credentials.error = error instanceof Error ? error.message : 'Your license status could not be loaded.'
         }
+        try {
+          await properties.loadMine(this.accessToken)
+          await properties.loadAppointments(this.accessToken)
+          await properties.loadPropertyTypes(this.accessToken)
+        } catch (error) {
+          properties.listingsError = error instanceof Error ? error.message : 'Your listings and appointments could not be loaded.'
+        }
+        try {
+          await payments.load(this.accessToken)
+        } catch (error) {
+          payments.error = error instanceof Error ? error.message : 'Your deal records could not be loaded.'
+        }
       } else {
+        const credentials = useCredentialStore()
+        const checks = useIdCheckStore()
+        const properties = usePropertyStore()
+        const payments = usePaymentStore()
+        await properties.load()
+        try {
+          await credentials.loadQueue(this.accessToken)
+        } catch (error) {
+          credentials.error = error instanceof Error ? error.message : 'The license review queue could not be loaded.'
+        }
+        try {
+          await checks.loadQueue(this.accessToken)
+        } catch (error) {
+          checks.error = error instanceof Error ? error.message : 'The identity review queue could not be loaded.'
+        }
         try {
           await this.loadUsers()
         } catch (error) {
           this.authError = error instanceof Error ? error.message : 'The user directory could not be loaded.'
+        }
+        try {
+          await properties.loadReviewQueue(this.accessToken)
+        } catch (error) {
+          properties.reviewQueueError = error instanceof Error ? error.message : 'The listing review queue could not be loaded.'
+        }
+        try {
+          await properties.loadAppointments(this.accessToken)
+        } catch (error) {
+          properties.error = error instanceof Error ? error.message : 'Appointments could not be loaded.'
+        }
+        try {
+          await payments.load(this.accessToken)
+        } catch (error) {
+          payments.error = error instanceof Error ? error.message : 'Deal records could not be loaded.'
         }
       }
     },
@@ -230,10 +292,37 @@ export const useAuthStore = defineStore('auth', {
       const properties = usePropertyStore()
       properties.saved = []
       properties.appointments = []
+      properties.myListings = []
+      properties.reviewQueue = []
+      properties.loaded = false
+      const requests = useRequestStore()
+      requests.items = []
+      requests.loaded = false
+      requests.error = ''
+      const payments = usePaymentStore()
+      payments.items = []
+      payments.activity = []
+      payments.loaded = false
+      payments.error = ''
+      const credentials = useCredentialStore()
+      credentials.items = []
+      credentials.error = ''
+      const checks = useIdCheckStore()
+      checks.items = []
+      checks.error = ''
+      useProfileStore().items = {}
       const offers = useOfferStore()
       offers.items = []
       offers.loaded = false
       offers.error = ''
+      const messages = useMessageStore()
+      messages.threads = []
+      messages.contacts = []
+      messages.loaded = false
+      messages.error = ''
+      const notifications = useNotifyStore()
+      notifications.items = []
+      notifications.error = ''
       if (import.meta.client) sessionStorage.removeItem(SESSION_KEY)
     },
     async logout() {

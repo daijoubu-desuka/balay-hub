@@ -30,12 +30,17 @@ export const useNotifyStore = defineStore('notifications', {
   },
   actions: {
     async load(token: string) {
-      const notices = await apiRequest<ApiNotice[]>('/notifications?limit=60', { token })
-      this.items = notices.map(mapNotice)
-      this.error = ''
+      try {
+        const notices = await apiRequest<ApiNotice[]>('/notifications?limit=60', { token })
+        this.items = notices.map(mapNotice)
+        this.error = ''
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : 'Notifications could not be loaded.'
+        throw error
+      }
     },
     async read(id: string, token: string) {
-      if (!/^\d+$/.test(id)) return
+      if (!/^\d+$/.test(id)) throw new Error('Invalid notification ID.')
       await apiRequest(`/notifications/${id}/read`, { method: 'PATCH', token })
       const notice = this.items.find(item => item.id === id)
       if (notice) notice.read = true

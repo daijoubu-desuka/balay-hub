@@ -1,16 +1,14 @@
 <script setup lang="ts">
-import type { Person, Thread } from '~/stores/messages'
+import { canMessage, MAX_MSG, type Person, type Thread } from '~/stores/messages'
 
 const auth = useAuthStore()
 const msgs = useMessageStore()
-const creds = useCredentialStore()
 const ui = useUiStore()
 const route = useRoute()
 const router = useRouter()
-const { simulateReply } = useLiveFeed()
 const face = useFace()
 
-const me = computed<Person | null>(() => (auth.user ? { id: auth.user.id, name: auth.user.name, role: auth.user.role } : null))
+const me = computed<Person | null>(() => (auth.user ? { id: auth.user.id, name: auth.user.name, role: auth.user.role, photoUrl: auth.user.photoUrl } : null))
 const q = ref('')
 const activeId = ref('')
 const conv = ref(false) // mobile: show the conversation pane
@@ -20,20 +18,20 @@ const composer = ref<HTMLTextAreaElement | null>(null)
 const log = ref<HTMLElement | null>(null)
 const target = ref('')
 
-const other = (t: Thread) => { const p = t.a.id === me.value?.id ? t.b : t.a; return { ...p, name: nameOf(p.id, p.name) } }
+const other = (t: Thread) => t.a.id === me.value?.id ? t.b : t.a
 const threads = computed(() => msgs.mine(me.value).filter(t => {
   const s = q.value.trim().toLowerCase()
   return !s || `${other(t).name} ${t.topic} ${t.propertyTitle}`.toLowerCase().includes(s)
 }))
 const active = computed(() => msgs.threads.find(t => t.id === activeId.value && me.value && [t.a.id, t.b.id].includes(me.value.id)))
-const people = computed<Person[]>(() => me.value
-  ? auth.users.map(u => ({ id: u.id, name: u.name, role: u.role })).filter(p => canMessage(me.value!, p))
-  : [])
+const people = computed<Person[]>(() => me.value ? msgs.contacts.filter(person => canMessage(me.value!, person)) : [])
 const initials = (n: string) => n.split(' ').filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase()
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-PH', { weekday: 'long', month: 'short', day: 'numeric' })
 const last = (t: Thread) => t.messages.at(-1)
 const quick = ['Tomorrow 3 PM works', 'Please send your preferred date', 'The unit is still available']
+let pollTimer: ReturnType<typeof setInterval> | undefined
+let polling = false
 
 // messages with day separators
 const items = computed(() => {
@@ -48,38 +46,81 @@ const items = computed(() => {
 })
 
 async function open(id: string) {
+  if (!me.value || !auth.accessToken) return
   activeId.value = id
   if (route.query.t !== id) router.replace({ query: { ...route.query, t: id } })
   conv.value = true
-  if (me.value) msgs.markRead(id, me.value.id)
-  await nextTick()
-  composer.value?.focus() // focus moves to the composer
-  scroll()
+  err.value = ''
+  try {
+    await msgs.loadMessages(id, auth.accessToken)
+    await msgs.markRead(id, me.value.id, auth.accessToken)
+    await nextTick()
+    composer.value?.focus()
+    scroll()
+  } catch (error) {
+    err.value = error instanceof Error ? error.message : 'This conversation could not be opened.'
+    ui.toast(err.value, 'error')
+  }
 }
 function scroll() { nextTick(() => { if (log.value) log.value.scrollTop = log.value.scrollHeight }) }
-function start() {
+async function start() {
   const p = people.value.find(x => x.id === target.value)
-  if (!p || !me.value) return
-  open(msgs.open(me.value, p))
+  if (!p || !me.value || !auth.accessToken) return
+  err.value = ''
+  try {
+    const id = await msgs.open(me.value, p, auth.accessToken)
+    await open(id)
+  } catch (error) {
+    err.value = error instanceof Error ? error.message : 'A conversation could not be started.'
+    ui.toast(err.value, 'error')
+  }
   target.value = ''
 }
-function send(text = draft.value) {
+async function send(text = draft.value) {
   err.value = ''
   const t = text.trim()
   if (!t) err.value = 'Write a message first.'
   else if (t.length > MAX_MSG) err.value = `Keep it under ${MAX_MSG} characters.`
   if (err.value) { ui.toast(err.value, 'error'); return }
-  if (!me.value || !active.value) return
-  msgs.send(active.value.id, me.value, t)
-  simulateReply(active.value.id, me.value)
-  draft.value = ''
-  scroll()
+  if (!me.value || !active.value || !auth.accessToken) return
+  try {
+    await msgs.send(active.value.id, t, auth.accessToken)
+    draft.value = ''
+    scroll()
+  } catch (error) {
+    err.value = error instanceof Error ? error.message : 'Your message could not be sent.'
+    ui.toast(err.value, 'error')
+  }
 }
 function onKey(e: KeyboardEvent) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }
 
-// keep the open thread read and scrolled when something new arrives (also from another tab)
-watch(() => active.value?.messages.length, () => { if (active.value && me.value) msgs.markRead(active.value.id, me.value.id); scroll() })
-onMounted(() => { const t = String(route.query.t || ''); if (t) open(t) })
+watch(() => active.value?.messages.length, scroll)
+onMounted(async () => {
+  if (!auth.user || !auth.accessToken) return
+  try {
+    if (!msgs.loaded) await msgs.load(auth.user, auth.accessToken)
+    const t = String(route.query.t || '')
+    if (t) await open(t)
+  } catch (error) {
+    err.value = error instanceof Error ? error.message : 'Messages could not be loaded.'
+  }
+  pollTimer = setInterval(async () => {
+    if (polling || document.visibilityState !== 'visible' || !me.value || !auth.accessToken) return
+    polling = true
+    try {
+      await msgs.refreshList(me.value, auth.accessToken)
+      if (activeId.value) {
+        await msgs.pollMessages(activeId.value, auth.accessToken)
+        if (me.value) await msgs.markRead(activeId.value, me.value.id, auth.accessToken)
+      }
+    } catch (error) {
+      msgs.error = error instanceof Error ? error.message : 'Live messages could not be refreshed.'
+    } finally {
+      polling = false
+    }
+  }, 4000)
+})
+onBeforeUnmount(() => { if (pollTimer) clearInterval(pollTimer) })
 // a notification link to another thread while this panel is already open
 watch(() => route.query.t, t => { if (t && t !== activeId.value) open(String(t)) })
 </script>
@@ -112,6 +153,7 @@ watch(() => route.query.t, t => { if (t && t !== activeId.value) open(String(t))
             <span v-if="msgs.unreadIn(t, me!.id)" :key="msgs.unreadIn(t, me!.id)" class="x-unread" :aria-label="`${msgs.unreadIn(t, me!.id)} unread`">{{ msgs.unreadIn(t, me!.id) }}</span>
           </button>
         </TransitionGroup>
+        <p v-if="msgs.error" class="err" role="alert">{{ msgs.error }}</p>
         <p v-if="!threads.length" class="x-empty">No conversations found.</p>
       </div>
 
@@ -133,7 +175,6 @@ watch(() => route.query.t, t => { if (t && t !== activeId.value) open(String(t))
                 </div>
               </template>
             </TransitionGroup>
-            <div v-if="msgs.typing[active.id]" class="x-typing" role="status" aria-label="Typing"><i /><i /><i /></div>
             <p v-if="!active.messages.length" class="x-empty">Say hello to {{ other(active).name }}.</p>
           </div>
           <div v-if="me!.role === 'agent'" class="x-quick" role="group" aria-label="Quick replies">
@@ -152,6 +193,6 @@ watch(() => route.query.t, t => { if (t && t !== activeId.value) open(String(t))
         <div v-else class="x-empty" style="margin:auto">Select a conversation to start.</div>
       </div>
     </div>
-    <p class="x-muted" style="font-size:12px;margin-top:10px">Messages stay in this browser. This demo has no email or phone connection.</p>
+    <p class="x-muted" style="font-size:12px;margin-top:10px">Messages are stored with your BahayHub account. Open conversations refresh automatically while this page is visible.</p>
   </div>
 </template>

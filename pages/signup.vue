@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { Role } from '~/stores/auth'
-import { removePrcEvidence, savePrcEvidence, type PrcEvidenceRefs } from '~/composables/useCredentialEvidence'
 
 definePageMeta({ layout: 'auth' })
 useHead({ title: 'Sign up | BahayHub Butuan' })
@@ -12,7 +11,7 @@ const creds = useCredentialStore()
 const ids = useIdCheckStore()
 const ui = useUiStore()
 
-const form = reactive({ name: '', email: '', password: '', confirm: '', role: (route.query.role === 'agent' ? 'agent' : 'client') as Role, terms: false })
+const form = reactive({ name: '', email: '', password: '', confirm: '', phone: '', role: (route.query.role === 'agent' ? 'agent' : 'client') as Role, terms: false })
 const prc = reactive(newPrcForm())
 const buyer = reactive(newBuyerForm())
 const touched = reactive<Record<string, boolean>>({})
@@ -21,8 +20,11 @@ const step = ref(1)
 const loading = ref(false)
 const serverError = ref('')
 const success = ref(false)
+const registrationInProgress = ref(false)
 const createdName = ref('')
 const createdRole = ref<Role>('client')
+const verificationSubmitted = ref(false)
+const verificationError = ref('')
 
 const COPY = {
   client: {
@@ -50,6 +52,7 @@ const accountErrors = computed(() => {
   const e: Record<string, string> = {}
   if (form.name.trim().length < 2) e.name = 'Please enter your full name.'
   if (!isEmail(form.email)) e.email = 'Enter a valid email address.'
+  if (isAgent.value && !isPhone(form.phone)) e.phone = 'Enter a valid Philippine mobile number.'
   if (form.password.length < 8) e.password = 'Use at least 8 characters.'
   else if (!/\d/.test(form.password) || !/[A-Za-z]/.test(form.password)) e.password = 'Include at least one letter and one number.'
   if (form.confirm !== form.password || !form.confirm) e.confirm = 'Passwords do not match.'
@@ -65,7 +68,7 @@ const stepErrors = computed<Record<string, string>>(() => {
 
 // Redirect already-logged-in users to their destination
 watch(() => auth.user, u => {
-  if (!u) return
+  if (!u || registrationInProgress.value) return
   router.replace(u.role === 'agent' ? '/agent' : u.role === 'admin' ? '/admin' : '/')
 }, { immediate: true })
 
@@ -76,38 +79,52 @@ async function next() {
   if (Object.keys(stepErrors.value).length) { ui.toast('Please fix the highlighted fields.', 'error'); return }
   if (!last.value) { step.value++; return }
   loading.value = true
-  let evidence: PrcEvidenceRefs | undefined
-  if (isAgent.value) {
-    try {
-      evidence = await savePrcEvidence(`signup-${Date.now()}-${Math.random().toString(36).slice(2)}`, prc)
-    } catch {
-      loading.value = false
-      serverError.value = 'Your documents could not be saved in this browser. Check available storage and try again.'
-      ui.toast(serverError.value, 'error')
-      return
-    }
-  }
-  const res = await auth.signup({ name: form.name, email: form.email, password: form.password, role: form.role })
-  loading.value = false
-  if (!res.ok) {
-    if (evidence) {
-      try {
-        await removePrcEvidence(evidence)
-      } catch {
-        serverError.value = `${res.error || 'Could not create the account.'} Temporary document copies could not be cleared from this browser.`
-        step.value = 1
-        return
+  const verification = isAgent.value
+    ? {
+        prcLicenseNo: prc.no,
+        licenseType: prc.type,
+        expiryDate: prc.expiry,
+        yearsExperience: Number(prc.years),
+        areasServed: prc.areas.trim(),
+        ...(prc.type === 'Salesperson' ? { supervisingBroker: prc.broker.trim() } : {}),
+        tin: prc.tin.replace(/[-\s]/g, ''),
+        licenseConsent: prc.consent
       }
-    }
+    : {
+        idType: buyer.idType,
+        idNumber: buyer.idNumber.replace(/[\s-]/g, ''),
+        idConsent: true
+      }
+  const phone = isAgent.value ? form.phone.replace(/[\s-]/g, '') : buyer.phone.replace(/[\s-]/g, '')
+  registrationInProgress.value = true
+  const res = await auth.signup({
+    name: form.name,
+    email: form.email,
+    password: form.password,
+    role: form.role,
+    phone,
+    verification
+  })
+  if (!res.ok) {
+    registrationInProgress.value = false
+    loading.value = false
     serverError.value = res.error || 'Could not create the account.'; step.value = 1; return
-  }
-  // new accounts start as "Pending review" until an admin verifies the documents
-  if (res.id) {
-    if (isAgent.value && evidence) creds.submit({ agentId: res.id, fullName: form.name.trim(), ...credFrom(prc, evidence) })
-    else ids.submit(res.id, form.name.trim(), buyer)
   }
   createdName.value = form.name.trim().split(' ')[0]
   createdRole.value = form.role
+  const login = await auth.login(form.email, form.password, form.role)
+  if (login.ok) {
+    try {
+      if (isAgent.value) await creds.submit(prc, auth.accessToken)
+      else await ids.submit(buyer, auth.accessToken)
+      verificationSubmitted.value = true
+    } catch (error) {
+      verificationError.value = error instanceof Error ? error.message : 'Your verification documents could not be uploaded.'
+    }
+  } else {
+    verificationError.value = login.error
+  }
+  loading.value = false
   success.value = true
 }
 </script>
@@ -133,9 +150,19 @@ async function next() {
         <div v-if="success" class="auth-card" style="text-align:center;padding:40px 32px">
           <p class="eyebrow" style="color:var(--green,#16a34a)">Account created</p>
           <h2 style="margin-bottom:10px">Welcome, {{ createdName }}!</h2>
-          <p style="color:var(--muted);margin-bottom:8px">Your <strong>{{ createdRole }}</strong> account is saved and its documents are <strong>pending review</strong> by an admin.</p>
-          <p style="color:var(--muted);font-size:14px;margin-bottom:28px">Please sign in to continue. You can check the review status after you log in.</p>
-          <NuxtLink :to="{ path: '/login', query: { role: createdRole } }" class="btn btn-navy btn-lg" style="width:100%;justify-content:center">Sign in to your account →</NuxtLink>
+          <p style="color:var(--muted);margin-bottom:8px">
+            Your <strong>{{ createdRole }}</strong> account was created.
+            <template v-if="verificationSubmitted"> Your verification documents were submitted for admin review.</template>
+            <template v-else> Verification still needs attention.</template>
+          </p>
+          <p v-if="verificationError" class="err" role="alert">{{ verificationError }}</p>
+          <p style="color:var(--muted);font-size:14px;margin-bottom:28px">
+            <template v-if="auth.user">Continue to your account to check your application status.</template>
+            <template v-else>Sign in to continue. You can submit or retry your verification from your account.</template>
+          </p>
+          <NuxtLink :to="auth.user ? (createdRole === 'agent' ? '/agent?tab=verification' : '/account') : { path: '/login', query: { role: createdRole } }" class="btn btn-navy btn-lg" style="width:100%;justify-content:center">
+            {{ auth.user ? 'Continue to BahayHub →' : 'Sign in to your account →' }}
+          </NuxtLink>
         </div>
 
         <!-- FORM -->
@@ -175,6 +202,11 @@ async function next() {
                       <input id="s-email" v-model="form.email" type="email" class="input" autocomplete="email" :aria-invalid="touched.s1 && !!accountErrors.email" />
                       <p v-if="touched.s1 && accountErrors.email" class="err" role="alert">{{ accountErrors.email }}</p>
                     </div>
+                    <div v-if="isAgent" class="form-row">
+                      <label for="s-phone">Mobile number</label>
+                      <input id="s-phone" v-model="form.phone" class="input" type="tel" autocomplete="tel" placeholder="09171234567" :aria-invalid="touched.s1 && !!accountErrors.phone" />
+                      <p v-if="touched.s1 && accountErrors.phone" class="err" role="alert">{{ accountErrors.phone }}</p>
+                    </div>
                     <div class="form-row">
                       <label for="s-pw">Password</label>
                       <div class="pw">
@@ -203,7 +235,7 @@ async function next() {
                   <PrcFields v-if="isAgent" :form="prc" :show="!!touched.s3" prefix="su-" part="docs" />
                   <BuyerFields v-else :form="buyer" :show="!!touched.s2" prefix="su-" />
                   <div class="form-row" style="margin-top:6px">
-                    <label class="check" style="font-weight:500"><input v-model="form.terms" type="checkbox" /><i class="box"><Icon name="check" /></i><span>I confirm these details are mine and understand this demo stores them in this browser only.</span></label>
+                    <label class="check" style="font-weight:500"><input v-model="form.terms" type="checkbox" /><i class="box"><Icon name="check" /></i><span>I confirm these details are mine and agree to the BahayHub terms and privacy policy.</span></label>
                     <p v-if="touched['s' + step] && termsErr" class="err" role="alert">{{ termsErr }}</p>
                   </div>
                 </div>

@@ -113,7 +113,7 @@ async function submit() {
           <span class="rc-desc">Oversee agents, listings &amp; queue</span>
         </button>
       </div>
-      <p class="fine">Passwords and session data are kept in this browser’s local storage. Secure authentication, email, text messages, and external sign-in services are not connected.</p>
+      <p class="fine">Sign-in is handled by the BahayHub service. Your active session token is kept in this browser until you sign out or the session expires.</p>
     </div>
     </div>
   </div>

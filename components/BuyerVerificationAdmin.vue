@@ -1,18 +1,29 @@
 <script setup lang="ts">
 const ids = useIdCheckStore()
-const face = useFace()
 const ui = useUiStore()
+const auth = useAuthStore()
 useFocusRow()
 const rejecting = ref('')
 const reason = ref('')
 const err = ref('')
 
-function approve(c: { userId: string; fullName: string }) { ids.review(c.userId, true); ui.toast(`${nameOf(c.userId, c.fullName)} is now a verified buyer.`, 'success') }
-function reject(c: { userId: string; fullName: string }) {
+async function approve(c: { userId: string; fullName: string }) {
+  try {
+    await ids.review(c.userId, true, '', auth.accessToken)
+    ui.toast(`${nameOf(c.userId, c.fullName)} is now a verified buyer.`, 'success')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The identity check could not be approved.', 'error')
+  }
+}
+async function reject(c: { userId: string; fullName: string }) {
   if (reason.value.trim().length < 5) { err.value = 'Write a reason (at least 5 characters). The buyer will see it.'; ui.toast('Please add a rejection reason.', 'error'); return }
-  ids.review(c.userId, false, reason.value.trim())
-  ui.toast(`${nameOf(c.userId, c.fullName)}'s ID was rejected.`, 'info')
-  rejecting.value = ''; reason.value = ''; err.value = ''
+  try {
+    await ids.review(c.userId, false, reason.value.trim(), auth.accessToken)
+    ui.toast(`${nameOf(c.userId, c.fullName)}'s ID was rejected.`, 'info')
+    rejecting.value = ''; reason.value = ''; err.value = ''
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The identity check could not be rejected.', 'error')
+  }
 }
 const cls = (s: string) => (s === 'Verified' ? 'paid' : s === 'Pending review' ? 'pending' : 'refunded')
 </script>
@@ -22,13 +33,15 @@ const cls = (s: string) => (s === 'Verified' ? 'paid' : s === 'Pending review' ?
     <p class="ws-card-eyebrow">Buyer identity checks</p>
     <h3 class="ws-card-title">Buyers to verify</h3>
     <p class="ws-card-sub">Check that the ID is valid, readable and matches the account name, then approve or reject. Rejected buyers see your reason.</p>
+    <p v-if="ids.error" class="err" role="alert">{{ ids.error }}</p>
     <TransitionGroup name="row" tag="div" class="x-rows">
       <div v-for="c in ids.items" :key="c.userId" class="x-row" :data-focus="c.userId">
         <div class="x-row-main">
           <b>{{ nameOf(c.userId, c.fullName) }}</b>
           <p class="x-muted">{{ c.idType }} ending {{ c.idLast4 }} · {{ c.phone }} · file {{ c.idPhoto }}</p>
           <div class="x-match">
-            <IdCard :src="c.idPhotoUrl" :face="face(c.userId)" :name="nameOf(c.userId, c.fullName)" kind="id" :label="c.idType" :number="'•••• ' + c.idLast4" />
+            <IdCard :src="c.idPhotoUrl" kind="id" :label="c.idType" />
+            <a v-if="c.idPhotoUrl" :href="c.idPhotoUrl" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">Open uploaded ID</a>
           </div>
           <p v-if="c.status === 'Rejected'" class="x-reason">Reason: {{ c.rejectionReason }}</p>
           <div v-if="rejecting === c.userId" class="form-row" style="margin:10px 0 0">

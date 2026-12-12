@@ -38,7 +38,7 @@ const baseTabs = [
 const pendingDeals = computed(() => pay.items.filter(p => p.agent === auth.user?.name && p.status === 'Pending').length)
 const unreadMsgs = computed(() => msgStore.unread(auth.user))
 const tabs = computed(() => baseTabs.map(t => t.id === 'requests'
-  ? { ...t, badge: requestStore.forAgent(auth.user?.name ?? '').filter(r => r.status === 'New').length }
+  ? { ...t, badge: requestStore.forAgent(auth.user?.id ?? '').filter(r => r.status === 'New').length }
   : t.id === 'deals' ? { ...t, badge: pendingDeals.value } : t.id === 'messages' ? { ...t, badge: unreadMsgs.value } : t))
 const statFor = ref<{ l: AgentListing; kind: 'views' | 'inquiries' } | null>(null)
 const activeTab = ref(baseTabs.some(t => t.id === route.query.tab) ? String(route.query.tab) : 'overview')
@@ -96,7 +96,7 @@ const firstName = computed(() => auth.user?.name.split(' ')[0] ?? 'Agent')
 // --- Reactive State for Agent Features ---
 
 // 1. Assigned Requests
-const requests = computed(() => requestStore.forAgent(auth.user?.name ?? ''))
+const requests = computed(() => requestStore.forAgent(auth.user?.id ?? ''))
 
 const reqFilter = ref<'All' | 'New' | 'Contacted' | 'Tour Scheduled' | 'Resolved'>('All')
 const filteredRequests = computed(() => {
@@ -104,9 +104,13 @@ const filteredRequests = computed(() => {
   return requests.value.filter(r => r.status === reqFilter.value)
 })
 
-function updateRequestStatus(req: ClientRequest, newStatus: RequestStatus) {
-  requestStore.updateStatus(req.id, newStatus)
-  ui.toast(`${req.id} status updated to "${newStatus}"`, 'success')
+async function updateRequestStatus(req: ClientRequest, newStatus: RequestStatus) {
+  try {
+    await requestStore.updateStatus(req.id, newStatus, auth.accessToken)
+    ui.toast(`${req.id} status updated to "${newStatus}"`, 'success')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The request could not be updated.', 'error')
+  }
 }
 
 // 2. Appointments
@@ -129,14 +133,6 @@ function dateInputValue(date: Date) {
   return `${year}-${month}-${day}`
 }
 
-function dateAfter(days: number) {
-  const date = new Date()
-  date.setHours(12, 0, 0, 0)
-  date.setDate(date.getDate() + days)
-  return dateInputValue(date)
-}
-
-const todayDate = dateInputValue(new Date())
 const appointmentMonths = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
 const appointmentDateParts = (value: string) => {
   const [year, month, day] = value.split('-').map(Number)
@@ -148,91 +144,34 @@ const appointmentDateLabel = (value: string) => {
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(new Date(year, month - 1, day))
 }
 
-const appointments = ref<AppointmentItem[]>([
-  {
-    id: 'APT-1',
-    date: dateAfter(3),
-    time: '10:00 AM',
-    client: 'Maria Santos',
-    phone: '+63 917 555 0192',
-    property: 'Uptown Butuan 2BR Condominium',
-    location: 'Libertad, Butuan City',
-    status: 'Confirmed',
-    type: 'In-person Viewing'
-  },
-  {
-    id: 'APT-2',
-    date: dateAfter(5),
-    time: '02:30 PM',
-    client: 'Carlos Mendoza',
-    phone: '+63 928 441 8890',
-    property: 'Downtown Butuan Executive Loft',
-    location: 'J.C. Aquino Ave, Butuan City',
-    status: 'Pending',
-    type: 'Commercial Walkthrough'
-  },
-  {
-    id: 'APT-3',
-    date: dateAfter(8),
-    time: '09:00 AM',
-    client: 'Dr. Leah Gonzales',
-    phone: '+63 905 123 9988',
-    property: 'Modern Tropical House with Pool',
-    location: 'Villa Kananga, Butuan City',
-    status: 'Confirmed',
-    type: 'VIP Client Tour'
+const propertyStore = usePropertyStore()
+const appointments = computed<AppointmentItem[]>(() => propertyStore.appointments.map(appointment => {
+  const scheduledAt = new Date(appointment.scheduledAt)
+  return {
+    id: String(appointment.id),
+    date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(scheduledAt),
+    time: new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' }).format(scheduledAt),
+    client: appointment.clientName,
+    phone: appointment.clientPhone,
+    property: appointment.title,
+    location: appointment.location,
+    status: appointment.status.charAt(0).toUpperCase() + appointment.status.slice(1) as AppointmentItem['status'],
+    type: 'In-person viewing'
   }
-])
+}))
 
 const upcomingAppointments = computed(() => appointments.value
   .filter(a => a.date >= dateInputValue(new Date()) && a.status !== 'Completed' && a.status !== 'Cancelled')
   .sort((a, b) => a.date.localeCompare(b.date)))
 
-const showNewApptModal = ref(false)
-const newAppt = reactive({
-  client: '',
-  phone: '',
-  property: 'Uptown Butuan 2BR Condominium',
-  date: dateAfter(1),
-  time: '11:00 AM',
-  type: 'In-person Viewing'
-})
-
-function addAppointment() {
-  if (!newAppt.client.trim()) {
-    ui.toast('Please enter client name.', 'error')
-    return
+async function updateApptStatus(item: AppointmentItem, newStatus: AppointmentItem['status']) {
+  const status = newStatus.toLowerCase() as 'confirmed' | 'completed' | 'cancelled'
+  try {
+    await propertyStore.updateAppointment(Number(item.id), status, auth.accessToken)
+    ui.toast(`Appointment marked as ${newStatus}.`, 'success')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The appointment could not be updated.', 'error')
   }
-  if (!newAppt.date || newAppt.date < dateInputValue(new Date())) {
-    ui.toast('Please select today or a future date.', 'error')
-    return
-  }
-  const [year, month, day] = newAppt.date.split('-').map(Number)
-  const dateObj = new Date(year, month - 1, day)
-  if (Number.isNaN(dateObj.getTime()) || dateInputValue(dateObj) !== newAppt.date) {
-    ui.toast('Please select a valid appointment date.', 'error')
-    return
-  }
-  appointments.value.unshift({
-    id: `APT-${appointments.value.length + 1}`,
-    date: newAppt.date,
-    time: newAppt.time || '10:00 AM',
-    client: newAppt.client,
-    phone: newAppt.phone || '+63 917 000 0000',
-    property: newAppt.property,
-    location: 'Butuan City',
-    status: 'Confirmed',
-    type: newAppt.type
-  })
-  ui.toast(`Appointment scheduled for ${newAppt.client}!`, 'success')
-  showNewApptModal.value = false
-  newAppt.client = ''
-  newAppt.phone = ''
-}
-
-function updateApptStatus(item: AppointmentItem, newStatus: AppointmentItem['status']) {
-  item.status = newStatus
-  ui.toast(`Appointment marked as ${newStatus}.`, 'info')
 }
 
 // 4. Listings Management
@@ -245,185 +184,112 @@ interface AgentListing {
   beds: number
   baths: number
   sqm: number
-  status: 'Active' | 'Under Offer' | 'Draft'
+  status: 'Active' | 'Under Review' | 'Needs Revision' | 'Draft'
   views: number
   inquiries: number
   badge: string
 }
 
-const myListings = ref<AgentListing[]>([
-  {
-    id: 'uptown-butuan-2br-condominium',
-    title: 'Uptown Butuan 2BR Condominium',
-    location: 'Libertad, Butuan City',
-    price: '₱4,500,000',
-    type: 'Condominium',
-    beds: 2,
-    baths: 2,
-    sqm: 68,
-    status: 'Active',
-    views: 284,
-    inquiries: 7,
-    badge: 'Exclusive'
-  },
-  {
-    id: 'downtown-butuan-executive-loft',
-    title: 'Downtown Butuan Executive Loft',
-    location: 'J.C. Aquino Ave, Butuan City',
-    price: '₱35,000 / mo',
-    type: 'Loft / Commercial',
-    beds: 1,
-    baths: 1,
-    sqm: 54,
-    status: 'Active',
-    views: 196,
-    inquiries: 5,
-    badge: 'Commercial'
-  },
-  {
-    id: 'modern-tropical-house-with-pool',
-    title: 'Modern Tropical House with Pool',
-    location: 'Villa Kananga, Butuan City',
-    price: '₱12,800,000',
-    type: 'Single Family House',
-    beds: 4,
-    baths: 3,
-    sqm: 220,
-    status: 'Under Offer',
-    views: 520,
-    inquiries: 19,
-    badge: 'Luxury'
-  },
-  {
-    id: 'jc-aquino-commercial-building',
-    title: 'J.C. Aquino Retail / Office Space',
-    location: 'Downtown, Butuan City',
-    price: '₱85,000 / mo',
-    type: 'Commercial',
-    beds: 0,
-    baths: 2,
-    sqm: 140,
-    status: 'Draft',
-    views: 45,
-    inquiries: 2,
-    badge: 'Commercial'
-  }
-])
+const myListings = computed<AgentListing[]>(() => propertyStore.myListings.map(property => ({
+  id: property.id,
+  title: property.title,
+  location: property.location,
+  price: `${pesoC(property.price)}${property.listing === 'rent' ? ' / mo' : ''}`,
+  type: propertyStore.propertyTypes.find(type => type.key === property.type)?.name || property.type,
+  beds: property.beds,
+  baths: property.baths,
+  sqm: property.sqm,
+  status: property.moderationStatus === 'published'
+    ? 'Active'
+    : property.moderationStatus === 'awaiting_review'
+      ? 'Under Review'
+      : property.moderationStatus === 'needs_revision' || property.moderationStatus === 'rejected'
+        ? 'Needs Revision'
+        : 'Draft',
+  views: property.views || 0,
+  inquiries: property.inquiries || 0,
+  badge: property.badge || (property.moderationStatus === 'draft' ? 'Draft' : '')
+})))
 
 const showAddListingModal = ref(false)
 const newListing = reactive({
   title: '',
-  location: 'Libertad, Butuan City',
-  price: '₱5,000,000',
-  type: 'Residential House',
-  beds: 3,
-  baths: 2,
-  sqm: 120
+  description: '',
+  street: '',
+  barangay: '',
+  location: 'Libertad',
+  price: '',
+  listingType: 'sale' as 'sale' | 'rent',
+  typeId: 0,
+  beds: 0,
+  baths: 0,
+  sqm: ''
 })
 
-function addListingDraft() {
+async function addListingDraft() {
   if (!verified.value) { ui.toast(lockMsg, 'error'); return }
-  if (!newListing.title.trim()) {
-    ui.toast('Please provide a listing title.', 'error')
+  if (!newListing.title.trim() || newListing.description.trim().length < 20 || newListing.street.trim().length < 3 || !newListing.barangay.trim() || !(Number(newListing.price) > 0) || !newListing.typeId) {
+    ui.toast('Complete the title, 20-character description, street address, barangay, price, and property type.', 'error')
     return
   }
-  myListings.value.unshift({
-    id: `draft-${Date.now()}`,
-    title: newListing.title,
-    location: newListing.location,
-    price: newListing.price,
-    type: newListing.type,
-    beds: Number(newListing.beds) || 1,
-    baths: Number(newListing.baths) || 1,
-    sqm: Number(newListing.sqm) || 50,
-    status: 'Draft',
-    views: 0,
-    inquiries: 0,
-    badge: 'Draft'
-  })
-  ui.toast(`Listing draft "${newListing.title}" created!`, 'success')
-  showAddListingModal.value = false
-  newListing.title = ''
-}
-
-function toggleListingStatus(item: AgentListing) {
-  if (!verified.value && item.status === 'Draft') { ui.toast(lockMsg, 'error'); return } // publishing needs a verified license
-  if (item.status === 'Active') item.status = 'Draft'
-  else if (item.status === 'Draft') item.status = 'Active'
-  else item.status = 'Active'
-  ui.toast(`Listing status updated to ${item.status}.`, 'info')
-}
-
-// 5. Offers
-interface PropertyOffer {
-  id: string
-  property: string
-  askingPrice: string
-  offeredAmount: string
-  buyer: string
-  buyerPhone: string
-  terms: string
-  deposit: string
-  status: 'Pending' | 'Countered' | 'Accepted' | 'Declined'
-  date: string
-}
-
-const offers = ref<PropertyOffer[]>([
-  {
-    id: 'OFFER-8801',
-    property: 'Uptown Butuan 2BR Condominium',
-    askingPrice: '₱4,500,000',
-    offeredAmount: '₱4,250,000',
-    buyer: 'Engr. Roberto Gomez',
-    buyerPhone: '+63 917 882 1010',
-    terms: 'Spot cash payment within 30 days',
-    deposit: '₱200,000 earnest money submitted',
-    status: 'Pending',
-    date: 'Oct 18, 2026'
-  },
-  {
-    id: 'OFFER-8794',
-    property: 'Downtown Butuan Executive Loft',
-    askingPrice: '₱35,000 / mo',
-    offeredAmount: '₱32,000 / mo',
-    buyer: 'Carlos Mendoza (Nexus Engineering)',
-    buyerPhone: '+63 928 441 8890',
-    terms: '2-Year Corporate Lease agreement',
-    deposit: '2 months advance, 2 months security deposit',
-    status: 'Countered',
-    date: 'Oct 17, 2026'
-  },
-  {
-    id: 'OFFER-8750',
-    property: 'Modern Tropical House with Pool',
-    askingPrice: '₱12,800,000',
-    offeredAmount: '₱12,500,000',
-    buyer: 'Dr. Leah Gonzales',
-    buyerPhone: '+63 905 123 9988',
-    terms: 'Bank financing approved via BDO Caraga Branch',
-    deposit: '₱500,000 earnest money with proof of funds',
-    status: 'Accepted',
-    date: 'Oct 15, 2026'
+  try {
+    await propertyStore.createListing({
+      title: newListing.title.trim(),
+      description: newListing.description.trim(),
+      price: Number(newListing.price),
+      listingType: newListing.listingType,
+      typeId: newListing.typeId,
+      bedrooms: Number(newListing.beds) || 0,
+      bathrooms: Number(newListing.baths) || 0,
+      ...(Number(newListing.sqm) > 0 ? { floorAreaSqm: Number(newListing.sqm) } : {}),
+      address: {
+        street: newListing.street.trim(),
+        barangay: newListing.barangay.trim(),
+        city: 'Butuan City',
+        province: 'Agusan del Norte',
+        locality: newListing.location.trim() || newListing.barangay.trim()
+      },
+      saveAsDraft: true
+    }, auth.accessToken)
+    ui.toast(`Listing draft "${newListing.title}" saved to the server.`, 'success')
+    showAddListingModal.value = false
+    Object.assign(newListing, { title: '', description: '', street: '', barangay: '', price: '', beds: 0, baths: 0, sqm: '' })
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The listing draft could not be saved.', 'error')
   }
-])
+}
+
+async function submitListing(item: AgentListing) {
+  if (!verified.value) { ui.toast(lockMsg, 'error'); return }
+  try {
+    await propertyStore.submitListing(item.id, auth.accessToken)
+    ui.toast('Listing submitted for admin review.', 'success')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The listing could not be submitted for review.', 'error')
+  }
+}
+
 const clientOffers = computed(() => offerStore.forAgent(auth.user?.name ?? ''))
+const offers = clientOffers
 const counterDraft = reactive<Record<string, string>>({})
 
-function setOfferStatus(o: PropertyOffer, s: PropertyOffer['status']) {
-  o.status = s
-  if (s === 'Accepted') ui.toast(`Offer ${o.id} accepted! Contract stage initiated.`, 'success')
-  else if (s === 'Declined') ui.toast(`Offer ${o.id} declined.`, 'info')
-  else ui.toast(`Offer ${o.id} marked as ${s}.`, 'info')
+async function replyToClientOffer(id: string, status: 'Accepted' | 'Declined') {
+  try {
+    await offerStore.respond(id, status, auth.accessToken)
+    ui.toast(`Offer ${id} ${status.toLowerCase()}.`, status === 'Accepted' ? 'success' : 'info')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The offer could not be updated.', 'error')
+  }
 }
-function replyToClientOffer(id: string, status: 'Accepted' | 'Declined') {
-  offerStore.setStatus(id, status)
-  ui.toast(`Offer ${id} ${status.toLowerCase()}.`, status === 'Accepted' ? 'success' : 'info')
-}
-function counterClientOffer(offer: ClientOffer) {
+async function counterClientOffer(offer: ClientOffer) {
   const amount = Number(counterDraft[offer.id])
   if (!(amount > 0)) { ui.toast('Enter a counteroffer greater than zero.', 'error'); return }
-  offerStore.counter(offer.id, amount)
-  ui.toast(`Counteroffer sent to ${offer.buyer}.`, 'success')
+  try {
+    await offerStore.counter(offer.id, amount, auth.accessToken)
+    ui.toast(`Counteroffer sent to ${offer.buyer}.`, 'success')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The counteroffer could not be sent.', 'error')
+  }
 }
 
 // 6. Agent Profile
@@ -728,42 +594,7 @@ function saveProfile() {
             <h2 class="ws-section-title">Property Viewings &amp; Meetings</h2>
             <p class="ws-section-sub">Confirmed and requested buyer walkthroughs across your active Butuan listings.</p>
           </div>
-          <button class="btn btn-orange btn-sm" @click="showNewApptModal = true">+ Schedule New Viewing</button>
-        </div>
-
-        <!-- Add Appointment Inline / Modal -->
-        <div v-if="showNewApptModal" class="ws-card ws-form-card" style="margin-bottom:20px">
-          <div class="ws-card-header">
-            <h3>Schedule a Viewing</h3>
-            <button class="btn btn-ghost btn-sm" @click="showNewApptModal = false">Cancel</button>
-          </div>
-          <form class="ws-form-grid" @submit.prevent="addAppointment">
-            <div class="form-row">
-              <label>Client Name</label>
-              <input v-model="newAppt.client" class="input" placeholder="e.g. Atty. Juan Dela Cruz" required />
-            </div>
-            <div class="form-row">
-              <label>Contact Phone</label>
-              <input v-model="newAppt.phone" class="input" placeholder="+63 917 000 0000" />
-            </div>
-            <div class="form-row">
-              <label>Property</label>
-              <select v-model="newAppt.property" class="input">
-                <option v-for="l in myListings" :key="l.id" :value="l.title">{{ l.title }} ({{ l.price }})</option>
-              </select>
-            </div>
-            <div class="form-row">
-              <label>Date &amp; Time</label>
-              <div style="display:flex;gap:10px">
-                <input v-model="newAppt.date" type="date" class="input" :min="todayDate" />
-                <input v-model="newAppt.time" class="input" placeholder="e.g. 10:00 AM" />
-              </div>
-            </div>
-            <div style="grid-column:1/-1;display:flex;justify-content:flex-end;gap:10px;margin-top:10px">
-              <button type="button" class="btn btn-ghost btn-sm" @click="showNewApptModal = false">Cancel</button>
-              <button type="submit" class="btn btn-navy btn-sm">Confirm Appointment</button>
-            </div>
-          </form>
+          <p class="ws-section-sub">Clients can request a viewing from each property page.</p>
         </div>
 
         <div class="ws-cards-stack">
@@ -821,32 +652,49 @@ function saveProfile() {
           <form class="ws-form-grid" @submit.prevent="addListingDraft">
             <div class="form-row">
               <label>Property Title</label>
-              <input v-model="newListing.title" class="input" placeholder="e.g. Modern Bungalow in Ampayon" required />
+              <input v-model="newListing.title" class="input" minlength="5" maxlength="150" placeholder="e.g. Modern Bungalow in Ampayon" required />
             </div>
             <div class="form-row">
-              <label>Location / Barangay</label>
-              <input v-model="newListing.location" class="input" placeholder="e.g. Ampayon, Butuan City" required />
+              <label>Street address</label>
+              <input v-model="newListing.street" class="input" minlength="3" maxlength="255" placeholder="House number and street" required />
             </div>
             <div class="form-row">
-              <label>Price (PHP)</label>
-              <input v-model="newListing.price" class="input" placeholder="e.g. ₱5,800,000 or ₱25,000 / mo" required />
+              <label>Barangay</label>
+              <input v-model="newListing.barangay" class="input" maxlength="100" placeholder="e.g. Libertad" required />
             </div>
             <div class="form-row">
               <label>Property Type</label>
-              <select v-model="newListing.type" class="input">
-                <option value="Residential House">Residential House</option>
-                <option value="Condominium">Condominium</option>
-                <option value="Commercial Space">Commercial Space</option>
-                <option value="Lot / Land">Lot / Land</option>
+              <select v-model.number="newListing.typeId" class="input" required>
+                <option :value="0" disabled>Select a type</option>
+                <option v-for="type in propertyStore.propertyTypes" :key="type.id" :value="type.id">{{ type.name }}</option>
               </select>
             </div>
             <div class="form-row">
-              <label>Bedrooms / Baths / Floor Area</label>
+              <label>Sale or rent</label>
+              <select v-model="newListing.listingType" class="input">
+                <option value="sale">For sale</option>
+                <option value="rent">For rent</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label>Price (PHP)</label>
+              <input v-model="newListing.price" type="number" min="0.01" step="0.01" class="input" placeholder="e.g. 5800000" required />
+            </div>
+            <div class="form-row">
+              <label>Location shown on listing</label>
+              <input v-model="newListing.location" class="input" maxlength="100" placeholder="e.g. Libertad" />
+            </div>
+            <div class="form-row">
+              <label>Bedrooms / Baths / Floor Area (optional)</label>
               <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
-                <input v-model="newListing.beds" type="number" class="input" placeholder="Beds" />
-                <input v-model="newListing.baths" type="number" class="input" placeholder="Baths" />
-                <input v-model="newListing.sqm" type="number" class="input" placeholder="Floor area (sqm)" />
+                <input v-model.number="newListing.beds" type="number" min="0" max="50" class="input" placeholder="Beds" />
+                <input v-model.number="newListing.baths" type="number" min="0" max="50" class="input" placeholder="Baths" />
+                <input v-model="newListing.sqm" type="number" min="1" class="input" placeholder="Area (sqm)" />
               </div>
+            </div>
+            <div class="form-row" style="grid-column:1/-1">
+              <label>Description</label>
+              <textarea v-model="newListing.description" class="input" rows="4" maxlength="5000" minlength="20" required />
             </div>
             <div style="grid-column:1/-1;display:flex;justify-content:flex-end;gap:10px;margin-top:10px">
               <button type="button" class="btn btn-ghost btn-sm" @click="showAddListingModal = false">Cancel</button>
@@ -860,7 +708,7 @@ function saveProfile() {
             <div class="ws-listing-top">
               <div>
                 <span class="media-label" style="position:static;display:inline-block;margin-bottom:6px">{{ l.badge }}</span>
-                <span :class="['ws-badge', l.status === 'Active' ? 'ws-badge-green' : l.status === 'Under Offer' ? 'ws-badge-orange' : 'ws-badge-outline']" style="margin-left:6px">
+                <span :class="['ws-badge', l.status === 'Active' ? 'ws-badge-green' : l.status === 'Under Review' || l.status === 'Needs Revision' ? 'ws-badge-orange' : 'ws-badge-outline']" style="margin-left:6px">
                   {{ l.status }}
                 </span>
                 <h3 style="font-size:16px;color:var(--ink);font-weight:700;margin-top:4px">{{ l.title }}</h3>
@@ -880,9 +728,10 @@ function saveProfile() {
             </div>
 
             <div class="ws-listing-actions">
-              <button class="btn btn-ghost btn-sm" @click="toggleListingStatus(l)">
-                {{ l.status === 'Active' ? 'Set to Draft' : 'Publish Active' }}
+              <button v-if="l.status === 'Draft'" class="btn btn-ghost btn-sm" @click="submitListing(l)">
+                Submit for review
               </button>
+              <span v-else class="x-muted">{{ l.status === 'Active' ? 'Published' : 'Awaiting admin action' }}</span>
               <NuxtLink :to="`/property/${l.id}`" class="btn btn-navy btn-sm" target="_blank">
                 View on Site ↗
               </NuxtLink>
@@ -912,7 +761,7 @@ function saveProfile() {
                   <small style="color:var(--muted)">Submitted {{ fmtDate(o.submittedAt) }}</small>
                 </div>
                 <h3 style="font-size:17px;color:var(--ink);font-weight:700;margin-top:6px">{{ o.property }}</h3>
-                <p style="font-size:13px;color:var(--muted)">Buyer: <b style="color:var(--navy)">{{ o.buyer }}</b> · {{ o.buyerEmail }}</p>
+                <p style="font-size:13px;color:var(--muted)">Buyer: <b style="color:var(--navy)">{{ o.buyer }}</b> · {{ o.buyerPhone }}</p>
               </div>
               <div class="ws-offer-pricing">
                 <small style="color:var(--muted);text-transform:uppercase;font-size:11px;font-weight:700">Client offer</small>
@@ -921,9 +770,6 @@ function saveProfile() {
               </div>
             </div>
             <div class="ws-offer-details-box">
-              <div v-if="o.listing === 'rent'" class="ws-offer-term"><span>Lease:</span><b>{{ o.leaseMonths }} months · {{ peso(o.offeredAmount * (o.leaseMonths || 0)) }} total rent</b></div>
-              <div v-if="o.listing === 'rent'" class="ws-offer-term"><span>Advance / deposit:</span><b>{{ o.advanceMonths }} / {{ o.securityMonths }} months</b></div>
-              <div v-if="o.moveInDate" class="ws-offer-term"><span>Move-in date:</span><b>{{ fmtDate(o.moveInDate) }}</b></div>
               <div v-if="o.message" class="ws-offer-term"><span>Client note:</span><b>{{ o.message }}</b></div>
               <div v-if="o.counterAmount" class="ws-offer-term"><span>Your counteroffer:</span><b>{{ peso(o.counterAmount) }}{{ o.listing === 'rent' ? '/ mo' : '' }}</b></div>
             </div>
@@ -934,59 +780,6 @@ function saveProfile() {
                 <button class="btn btn-ghost btn-sm" @click="counterClientOffer(o)">Send counteroffer</button>
               </template>
               <button class="btn btn-soft btn-sm" @click="replyToClientOffer(o.id, 'Declined')">Decline</button>
-            </div>
-          </div>
-          <div v-for="o in offers" :key="o.id" class="ws-card ws-offer-card">
-            <div class="ws-offer-top">
-              <div>
-                <div style="display:flex;align-items:center;gap:8px">
-                  <span class="ws-badge ws-badge-navy">{{ o.id }}</span>
-                  <span :class="['ws-badge', o.status === 'Accepted' ? 'ws-badge-green' : o.status === 'Countered' ? 'ws-badge-blue' : o.status === 'Declined' ? 'ws-badge-outline' : 'ws-badge-orange']">
-                    {{ o.status }}
-                  </span>
-                  <small style="color:var(--muted)">Submitted {{ o.date }}</small>
-                </div>
-                <h3 style="font-size:17px;color:var(--ink);font-weight:700;margin-top:6px">{{ o.property }}</h3>
-                <p style="font-size:13px;color:var(--muted)">Buyer: <b style="color:var(--navy)">{{ o.buyer }}</b> · {{ o.buyerPhone }}</p>
-              </div>
-
-              <div class="ws-offer-pricing">
-                <small style="color:var(--muted);text-transform:uppercase;font-size:11px;font-weight:700">Offered Amount</small>
-                <div class="ws-offer-amt">{{ o.offeredAmount }}</div>
-                <span style="font-size:11.5px;color:var(--muted)">Asking: {{ o.askingPrice }}</span>
-              </div>
-            </div>
-
-            <div class="ws-offer-details-box">
-              <div class="ws-offer-term"><span>Terms:</span> <b>{{ o.terms }}</b></div>
-              <div class="ws-offer-term"><span>Earnest / Deposit:</span> <b>{{ o.deposit }}</b></div>
-            </div>
-
-            <div class="ws-offer-actions">
-              <button
-                v-if="o.status !== 'Accepted'"
-                class="btn btn-navy btn-sm"
-                @click="setOfferStatus(o, 'Accepted')"
-              >
-                Accept offer
-              </button>
-              <button
-                v-if="o.status !== 'Countered' && o.status !== 'Accepted'"
-                class="btn btn-ghost btn-sm"
-                @click="setOfferStatus(o, 'Countered')"
-              >
-                Counter offer
-              </button>
-              <button
-                v-if="o.status !== 'Declined' && o.status !== 'Accepted'"
-                class="btn btn-soft btn-sm"
-                @click="setOfferStatus(o, 'Declined')"
-              >
-                Decline
-              </button>
-              <button class="btn btn-ghost btn-sm" style="margin-left:auto" @click="activeTab = 'messages'">
-                Message buyer
-              </button>
             </div>
           </div>
         </div>

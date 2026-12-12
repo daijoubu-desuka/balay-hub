@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia'
-import type { Property } from '~/stores/properties'
 
-export type OwnerListingStatus = 'Pending review' | 'Contact owner' | 'Approved for agent follow-up' | 'Needs more info' | 'Declined' | 'Published'
+export type OwnerListingStatus = 'Pending review' | 'Contact owner' | 'Approved for agent follow-up' | 'Needs more info' | 'Declined'
 
 export interface OwnerListingSubmission {
   id: string
@@ -24,7 +23,6 @@ export interface OwnerListingSubmission {
   adminNote: string
   submittedAt: string
   assignedAgent?: string
-  publishedProperty?: Property
 }
 
 export const useOwnerListingStore = defineStore('owner-listings', {
@@ -48,13 +46,6 @@ export const useOwnerListingStore = defineStore('owner-listings', {
         submittedAt: new Date().toISOString()
       }
       this.items.unshift(submission)
-      useNotifyStore().push({
-        type: 'listing',
-        title: 'Owner property submitted',
-        body: `${submission.ownerName} submitted ${submission.propertyTitle} for review.`,
-        link: '/admin?tab=listing-review',
-        to: 'admin'
-      })
       return submission
     },
     review(id: string, status: OwnerListingStatus, note = '') {
@@ -62,27 +53,12 @@ export const useOwnerListingStore = defineStore('owner-listings', {
       if (!submission) return
       submission.status = status
       submission.adminNote = note.trim()
-      useNotifyStore().push({
-        type: 'listing',
-        title: 'Property submission updated',
-        body: `${submission.propertyTitle}: ${status}${submission.adminNote ? ` — ${submission.adminNote}` : ''}`,
-        link: '/account',
-        to: 'name:' + submission.ownerName
-      })
     },
-    publish(id: string, agentName: string, property: Property) {
+    assignAgent(id: string, agentName: string) {
       const submission = this.items.find(item => item.id === id)
-      if (!submission || submission.status !== 'Approved for agent follow-up' || !submission.photos.length) return
+      if (!submission || submission.status !== 'Approved for agent follow-up') return false
       submission.assignedAgent = agentName
-      submission.publishedProperty = property
-      submission.status = 'Published'
-      useNotifyStore().push({
-        type: 'listing',
-        title: 'Property advertised',
-        body: `${submission.propertyTitle} has been assigned to ${agentName} and published.`,
-        link: `/property/${property.id}`,
-        to: 'name:' + submission.ownerName
-      })
+      return true
     }
   }
 })

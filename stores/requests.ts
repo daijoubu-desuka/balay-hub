@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { apiRequest } from '~/utils/api'
 
 export type RequestStatus = 'New' | 'Contacted' | 'Tour Scheduled' | 'Resolved'
 export type RequestQueueStatus = 'New' | 'Unassigned' | 'Assigned' | 'In Progress' | 'Resolved'
@@ -7,6 +8,7 @@ export type RequestPriority = 'High' | 'Normal' | 'Urgent'
 export interface ClientRequest {
   id: string
   client: string
+  clientId: string
   phone: string
   email: string
   property: string
@@ -15,132 +17,131 @@ export interface ClientRequest {
   status: RequestStatus
   statusTag: RequestQueueStatus
   assignedAgent: string
+  assignedAgentId: string
   priority: RequestPriority
   notes: string
   date: string
 }
 
+interface ApiInquiry {
+  id: number
+  propertyId: number
+  clientId: number
+  message: string
+  priority: 'normal' | 'high' | 'urgent'
+  routingStatus: 'new' | 'assigned' | 'contacted' | 'tour_scheduled' | 'in_progress' | 'resolved'
+  assignedAgentId?: number | null
+  assignedAgent?: { id: number; name: string } | null
+  clientEmail?: string | null
+  createdAt: string
+  property?: { id: number; title: string; agentId: number }
+  client?: { id: number; firstName: string; lastName: string; phone?: string | null }
+}
+
+const requestStatus = (status: ApiInquiry['routingStatus']): RequestStatus => {
+  if (status === 'contacted' || status === 'in_progress') return 'Contacted'
+  if (status === 'tour_scheduled') return 'Tour Scheduled'
+  if (status === 'resolved') return 'Resolved'
+  return 'New'
+}
+
+const queueStatus = (status: ApiInquiry['routingStatus'], assigned: boolean): RequestQueueStatus => {
+  if (status === 'resolved') return 'Resolved'
+  if (status === 'contacted' || status === 'tour_scheduled' || status === 'in_progress') return 'In Progress'
+  return assigned ? 'Assigned' : 'Unassigned'
+}
+
+const mapInquiry = (inquiry: ApiInquiry): ClientRequest => {
+  const assigned = inquiry.assignedAgent
+  const status = requestStatus(inquiry.routingStatus)
+  return {
+    id: String(inquiry.id),
+    client: [inquiry.client?.firstName, inquiry.client?.lastName].filter(Boolean).join(' ') || 'Client',
+    clientId: String(inquiry.clientId),
+    phone: inquiry.client?.phone || '',
+    email: inquiry.clientEmail || '',
+    property: inquiry.property?.title || 'Property inquiry',
+    propertyId: String(inquiry.propertyId),
+    price: 'Price on request',
+    status,
+    statusTag: queueStatus(inquiry.routingStatus, !!assigned),
+    assignedAgent: assigned?.name || 'Unassigned',
+    assignedAgentId: assigned ? String(assigned.id) : '',
+    priority: inquiry.priority === 'urgent' ? 'Urgent' : inquiry.priority === 'high' ? 'High' : 'Normal',
+    notes: inquiry.message,
+    date: new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(inquiry.createdAt))
+  }
+}
+
 export const useRequestStore = defineStore('requests', {
   state: () => ({
-    items: [
-      {
-        id: 'REQ-1001',
-        client: 'Maria Santos',
-        phone: '+63 917 555 0192',
-        email: 'maria.santos@gmail.com',
-        property: 'Uptown Butuan 2BR Condominium',
-        propertyId: 'uptown-butuan-2br-condominium',
-        price: '₱4,500,000',
-        status: 'New',
-        statusTag: 'New',
-        assignedAgent: 'Daniel Bantillo',
-        priority: 'Normal',
-        notes: 'Inquiring if unit is move-in ready and if bank financing with BDO or BPI is accepted.',
-        date: 'Today, 9:30 AM'
-      },
-      {
-        id: 'REQ-1045',
-        client: 'Carlos Mendoza',
-        phone: '+63 928 441 8890',
-        email: 'carlos.m@yahoo.com',
-        property: 'Downtown Butuan Executive Loft',
-        propertyId: 'downtown-butuan-executive-loft',
-        price: '₱35,000 / mo',
-        status: 'Contacted',
-        statusTag: 'In Progress',
-        assignedAgent: 'Daniel Bantillo',
-        priority: 'High',
-        notes: 'Looking for 1-year commercial lease for engineering consulting firm. Needs 2 parking slots.',
-        date: 'Yesterday, 3:15 PM'
-      },
-      {
-        id: 'REQ-1063',
-        client: 'Dr. Leah Gonzales',
-        phone: '+63 905 123 9988',
-        email: 'leah.g@outlook.com',
-        property: 'Modern Tropical House with Pool',
-        propertyId: 'modern-tropical-house-with-pool',
-        price: '₱12,800,000',
-        status: 'Tour Scheduled',
-        statusTag: 'In Progress',
-        assignedAgent: 'Ace Nathaniel Magbanua',
-        priority: 'Urgent',
-        notes: 'Client relocating from Davao to Butuan City Hospital. Requested Saturday morning viewing.',
-        date: 'Oct 16, 2026'
-      },
-      {
-        id: 'REQ-1062',
-        client: 'Client B (Carlos Mendoza)',
-        phone: '+63 928 441 8890',
-        email: 'carlos.m@yahoo.com',
-        property: 'Downtown Butuan Executive Loft',
-        propertyId: 'downtown-butuan-executive-loft',
-        price: '₱35,000 / mo',
-        status: 'New',
-        statusTag: 'Unassigned',
-        assignedAgent: 'Unassigned',
-        priority: 'High',
-        notes: 'Interested in a commercial lease.',
-        date: 'Oct 18, 2026'
-      },
-      {
-        id: 'REQ-1070',
-        client: 'Engr. Roberto Gomez',
-        phone: '+63 917 882 1010',
-        email: 'roberto.g@gmail.com',
-        property: 'J.C. Aquino Commercial Building',
-        propertyId: 'jc-aquino-commercial-building',
-        price: '₱85,000 / mo',
-        status: 'Contacted',
-        statusTag: 'In Progress',
-        assignedAgent: 'Ace Nathaniel Magbanua',
-        priority: 'High',
-        notes: 'Interested in a commercial property.',
-        date: 'Oct 16, 2026'
-      },
-      {
-        id: 'REQ-1075',
-        client: 'Atty. Sofia Reyes',
-        phone: '+63 922 776 5432',
-        email: 'sofia.r@lawfirm.ph',
-        property: 'Riverside Modern Villa - Doongan',
-        propertyId: 'riverside-modern-villa-doongan',
-        price: '₱9,200,000',
-        status: 'Resolved',
-        statusTag: 'Resolved',
-        assignedAgent: 'John Mark Lugsanay',
-        priority: 'Normal',
-        notes: 'Client request completed.',
-        date: 'Oct 15, 2026'
-      }
-    ] as ClientRequest[]
+    items: [] as ClientRequest[],
+    loaded: false,
+    error: ''
   }),
   getters: {
-    forAgent: s => (agentName: string) => s.items.filter(request => request.assignedAgent === agentName)
+    forAgent: s => (agentId: string) => s.items.filter(request => request.assignedAgentId === agentId)
   },
   actions: {
-    addRequest(request: Omit<ClientRequest, 'id'>) {
-      let id = Date.now()
-      while (this.items.some(item => item.id === `REQ-${id}`)) id++
-      const item = { ...request, id: `REQ-${id}` }
-      this.items.unshift(item)
-      return item
+    async load(token: string, force = false) {
+      if (!token || import.meta.server || (this.loaded && !force)) return
+      this.error = ''
+      try {
+        const inquiries = await apiRequest<ApiInquiry[]>('/inquiries?limit=50&page=1', { token })
+        this.items = inquiries.map(mapInquiry)
+        this.loaded = true
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : 'Client inquiries could not be loaded.'
+        throw error
+      }
     },
-    assignAgent(id: string, agentName: string) {
-      const request = this.items.find(item => item.id === id)
-      if (!request) return
-      request.assignedAgent = agentName
-      request.statusTag = agentName === 'Unassigned' ? 'Unassigned' : 'Assigned'
+    async submit(propertyId: string, message: string, token: string) {
+      if (!/^\d+$/.test(propertyId)) throw new Error('This property does not have a valid API ID.')
+      const inquiry = await apiRequest<ApiInquiry>(`/properties/${encodeURIComponent(propertyId)}/inquiries`, {
+        method: 'POST',
+        token,
+        body: { message }
+      })
+      const mapped = mapInquiry(inquiry)
+      this.items.unshift(mapped)
+      return mapped
     },
-    updateStatus(id: string, status: RequestStatus) {
-      const request = this.items.find(item => item.id === id)
-      if (!request) return
-      request.status = status
-      request.statusTag = status === 'Resolved'
-        ? 'Resolved'
-        : status === 'New'
-          ? request.assignedAgent === 'Unassigned' ? 'Unassigned' : 'New'
-          : 'In Progress'
+    async assignAgent(id: string, agentId: string | null, token: string) {
+      const updated = await apiRequest<ApiInquiry>(`/inquiries/${encodeURIComponent(id)}/route`, {
+        method: 'PATCH',
+        token,
+        body: { assignedAgentId: agentId ? Number(agentId) : null }
+      })
+      this.replace(updated)
+    },
+    async updateStatus(id: string, status: RequestStatus, token: string) {
+      const routingStatus = status === 'Contacted'
+        ? 'contacted'
+        : status === 'Tour Scheduled'
+          ? 'tour_scheduled'
+          : status === 'Resolved'
+            ? 'resolved'
+            : 'new'
+      const updated = await apiRequest<ApiInquiry>(`/inquiries/${encodeURIComponent(id)}/route`, {
+        method: 'PATCH',
+        token,
+        body: { routingStatus }
+      })
+      this.replace(updated)
+    },
+    async updatePriority(id: string, priority: RequestPriority, token: string) {
+      const updated = await apiRequest<ApiInquiry>(`/inquiries/${encodeURIComponent(id)}/route`, {
+        method: 'PATCH',
+        token,
+        body: { priority: priority.toLowerCase() }
+      })
+      this.replace(updated)
+    },
+    replace(inquiry: ApiInquiry) {
+      const mapped = mapInquiry(inquiry)
+      const index = this.items.findIndex(item => item.id === mapped.id)
+      if (index >= 0) this.items.splice(index, 1, mapped)
+      else this.items.unshift(mapped)
     }
   }
 })

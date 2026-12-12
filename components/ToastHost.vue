@@ -2,14 +2,19 @@
 import type { Toast } from '~/stores/ui'
 const ui = useUiStore()
 const notify = useNotifyStore()
+const auth = useAuthStore()
 const router = useRouter()
 
 // notification toasts open the page they are about; plain toasts just close
-function tap(t: Toast) {
+async function tap(t: Toast) {
   ui.dismiss(t.id)
   if (!t.link) return
-  if (t.noticeId) notify.read(t.noticeId)
-  router.push(t.link)
+  try {
+    if (t.noticeId && auth.accessToken) await notify.read(t.noticeId, auth.accessToken)
+    await router.push(t.link)
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The notification could not be opened.', 'error')
+  }
 }
 </script>
 

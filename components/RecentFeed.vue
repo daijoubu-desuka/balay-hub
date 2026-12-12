@@ -9,7 +9,14 @@ const ago = (iso: string) => {
   return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`
 }
 const icon: Record<string, string> = { payment: 'cash', prc: 'shield', message: 'chat', profile: 'user', request: 'list', listing: 'home' }
-function go(n: (typeof list.value)[number]) { notify.read(n.id); router.push(n.link) }
+async function go(n: (typeof list.value)[number]) {
+  try {
+    if (auth.accessToken && !n.read) await notify.read(n.id, auth.accessToken)
+    await router.push(n.link)
+  } catch (error) {
+    useUiStore().toast(error instanceof Error ? error.message : 'The notification could not be opened.', 'error')
+  }
+}
 </script>
 
 <template>

@@ -37,7 +37,8 @@ export const useMessageStore = defineStore('messages', {
   state: () => ({
     threads: [] as Thread[],
     contacts: [] as Person[],
-    error: ''
+    error: '',
+    loaded: false
   }),
   getters: {
     mine: s => (me: Person | null) => me
@@ -53,27 +54,59 @@ export const useMessageStore = defineStore('messages', {
   actions: {
     async load(user: User, token: string) {
       const current: Person = { id: user.id, name: user.name, role: user.role, photoUrl: user.photoUrl }
+      try {
+        await this.refreshList(current, token, true)
+        this.contacts = (await apiRequest<Array<{ id: number; name: string; role: Role; photoUrl?: string | null }>>('/conversations/contacts', { token }))
+          .map(person => ({ ...person, id: String(person.id) }))
+        this.loaded = true
+        this.error = ''
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : 'Messages could not be loaded.'
+        throw error
+      }
+    },
+    async refreshList(user: Person, token: string, includeMessages = false) {
       const conversations = await apiRequest<ApiConversation[]>('/conversations', { token })
-      this.threads = await Promise.all(conversations.map(async conversation => {
-        const messages = await apiRequest<ApiMessage[]>(`/conversations/${conversation.id}/messages`, { token })
+      const currentThreads = new Map(this.threads.map(thread => [thread.id, thread]))
+      const listed = await Promise.all(conversations.map(async conversation => {
+        const id = String(conversation.id)
         const other: Person = {
           id: String(conversation.other.id),
           name: conversation.other.name,
           role: conversation.other.role,
           photoUrl: conversation.other.photoUrl
         }
+        const existing = currentThreads.get(id)
+        const messages = includeMessages || !existing
+          ? await apiRequest<ApiMessage[]>(`/conversations/${id}/messages`, { token })
+          : existing.messages
         return {
-          id: String(conversation.id),
-          a: current,
+          id,
+          a: user,
           b: other,
           topic: conversation.topic,
           propertyId: conversation.property ? String(conversation.property.id) : '',
           propertyTitle: conversation.property?.title || '',
-          messages: messages.map(mapMessage)
+          messages: Array.isArray(messages) ? messages.map(message => 'body' in message ? mapMessage(message) : message) : []
         }
       }))
-      this.contacts = (await apiRequest<Array<{ id: number; name: string; role: Role; photoUrl?: string | null }>>('/conversations/contacts', { token }))
-        .map(person => ({ ...person, id: String(person.id) }))
+      this.threads = listed
+      this.error = ''
+    },
+    async pollMessages(id: string, token: string) {
+      if (!/^\d+$/.test(id)) throw new Error('Invalid conversation ID.')
+      const thread = this.threads.find(item => item.id === id)
+      const latest = thread?.messages.at(-1)?.at
+      const after = latest
+        ? new Date(new Date(latest).getTime() - 1000).toISOString()
+        : undefined
+      const suffix = after ? `?after=${encodeURIComponent(after)}` : ''
+      const messages = await apiRequest<ApiMessage[]>(`/conversations/${id}/messages${suffix}`, { token })
+      if (thread) {
+        const merged = new Map(thread.messages.map(message => [message.id, message]))
+        for (const message of messages) merged.set(String(message.id), mapMessage(message))
+        thread.messages = [...merged.values()].sort((a, b) => a.at.localeCompare(b.at) || Number(a.id) - Number(b.id))
+      }
       this.error = ''
     },
     async open(me: Person, other: Person, token: string, property?: { id: string; title: string }) {
@@ -109,6 +142,7 @@ export const useMessageStore = defineStore('messages', {
       const messages = await apiRequest<ApiMessage[]>(`/conversations/${id}/messages`, { token })
       const thread = this.threads.find(item => item.id === id)
       if (thread) thread.messages = messages.map(mapMessage)
+      this.error = ''
       return messages
     },
     async send(threadId: string, raw: string, token: string) {
@@ -120,9 +154,14 @@ export const useMessageStore = defineStore('messages', {
         body: { body: text }
       })
       const thread = this.threads.find(item => item.id === threadId)
-      if (thread) thread.messages.push(mapMessage(message))
+      if (thread && !thread.messages.some(item => item.id === String(message.id))) {
+        thread.messages.push(mapMessage(message))
+        thread.messages.sort((a, b) => a.at.localeCompare(b.at) || Number(a.id) - Number(b.id))
+      }
+      this.error = ''
     },
     async markRead(threadId: string, meId: string, token: string) {
+      if (!/^\d+$/.test(threadId)) throw new Error('Invalid conversation ID.')
       await apiRequest(`/conversations/${threadId}/read`, { method: 'PATCH', token })
       const thread = this.threads.find(item => item.id === threadId)
       thread?.messages.forEach(message => {

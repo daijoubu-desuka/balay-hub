@@ -40,14 +40,19 @@ function startOffer() {
   }
   showOfferForm.value = true
 }
-function toggleSave() {
+async function toggleSave() {
   if (!p.value) return
   if (!auth.isLoggedIn) {
     ui.toast('Please log in to save homes.')
     router.push({ path: '/login', query: { redirect: route.fullPath } })
     return
   }
-  ui.toast(store.toggleSaved(p.value.id) ? 'Saved to your homes.' : 'Removed from saved homes.', 'success')
+  try {
+    const savedNow = await store.toggleSaved(p.value.id)
+    ui.toast(savedNow ? 'Saved to your homes.' : 'Removed from saved homes.', savedNow ? 'success' : 'info')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'This home could not be saved.', 'error')
+  }
 }
 async function share() {
   try { await navigator.clipboard.writeText(location.href); ui.toast('Link copied.', 'success') } catch { ui.toast('Copy the link from your address bar.') }

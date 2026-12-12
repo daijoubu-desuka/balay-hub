@@ -8,6 +8,8 @@ useHead({
 
 const store = usePropertyStore()
 await store.load()
+const directory = useAgentDirectoryStore()
+await directory.load()
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -37,8 +39,8 @@ const featured = computed(() => store.items.filter(p => p.status === 'available'
 const topAgents = computed(() => agents.value.filter(a => a.verified).slice(0, 3))
 const avgRating = computed(() => { const l = reviews.items; return l.length ? (l.reduce((n, r) => n + r.rating, 0) / l.length).toFixed(1) : '—' })
 const numbers = computed(() => [
-  { v: String(store.items.length || 18), l: 'Listings in Butuan' },
-  { v: String(agents.value.filter(a => a.verified).length), l: 'PRC-verified agents' },
+  { v: store.loaded ? String(store.items.length) : '—', l: 'Listings in Butuan' },
+  { v: directory.loaded ? String(agents.value.filter(a => a.verified).length) : '—', l: 'PRC-verified agents' },
   { v: String(LOCATIONS.length), l: 'Neighborhoods covered' },
   { v: avgRating.value + ' ★', l: 'Average agent rating' }
 ])
@@ -127,8 +129,10 @@ const agentSteps = [
           <NuxtLink to="/browse" class="btn btn-ghost">See all listings →</NuxtLink>
         </div>
         <ClientOnly>
-          <div v-if="featured.length" class="grid intro-featured"><PropertyCard v-for="p in featured" :key="p.id" :item="p" /></div>
-          <div v-else class="grid intro-featured"><div v-for="n in 3" :key="n" class="skeleton" /></div>
+          <p v-if="store.error" class="err" role="alert">Listings could not be loaded: {{ store.error }}</p>
+          <div v-else-if="featured.length" class="grid intro-featured"><PropertyCard v-for="p in featured" :key="p.id" :item="p" /></div>
+          <div v-else-if="!store.loaded" class="grid intro-featured"><div v-for="n in 3" :key="n" class="skeleton" /></div>
+          <div v-else class="empty"><Icon name="home" /><h3>No featured listings are available</h3></div>
           <template #fallback><div class="grid intro-featured"><div v-for="n in 3" :key="n" class="skeleton" /></div></template>
         </ClientOnly>
       </div>
@@ -153,7 +157,10 @@ const agentSteps = [
           <NuxtLink to="/agents" class="btn btn-ghost">All agents →</NuxtLink>
         </div>
         <ClientOnly>
-          <div class="ph-grid3">
+          <p v-if="directory.error" class="err" role="alert">The agent directory could not be loaded: {{ directory.error }}</p>
+          <div v-else-if="!directory.loaded" class="ph-grid3"><div v-for="n in 3" :key="n" class="skeleton" style="height:130px;border-radius:20px" /></div>
+          <div v-else-if="!topAgents.length" class="empty"><Icon name="user" /><h3>No PRC-verified agents are listed right now</h3></div>
+          <div v-else class="ph-grid3">
             <NuxtLink v-for="a in topAgents" :key="a.slug" :to="`/agents/${a.slug}`" class="ph-card intro-agent">
               <div class="x-profile-photo" style="width:72px;height:72px;font-size:22px">
                 <img v-if="face(a.id)" :src="face(a.id)" :alt="`Photo of ${a.name}`" /><span v-else aria-hidden="true">{{ initials(a.name) }}</span>

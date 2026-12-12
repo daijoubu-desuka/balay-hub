@@ -19,13 +19,16 @@ onBeforeUnmount(() => {
         <div class="panel" style="width:min(520px,100%);max-height:92vh;overflow:auto" role="dialog" aria-modal="true" aria-labelledby="broker-title">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px">
             <div>
-              <p class="eyebrow">Personalized property match</p>
-              <h2 id="broker-title" style="font-size:22px;margin-top:6px">Connect with a Broker</h2>
-              <p style="color:var(--muted);margin-top:6px">Tell us what you are looking for in Butuan. Your request is saved in this browser only.</p>
+              <p class="eyebrow">Explore Butuan real estate</p>
+              <h2 id="broker-title" style="font-size:22px;margin-top:6px">Find the right next step</h2>
+              <p style="color:var(--muted);margin-top:6px">Choose a property to send an inquiry, or contact an agent directly. General broker requests are not supported by the current service.</p>
             </div>
             <button class="icon-btn" aria-label="Close" @click="ui.brokerOpen = false"><Icon name="close" /></button>
           </div>
-          <InquiryForm property-id="general" title="General broker request" @sent="ui.brokerOpen = false" />
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <NuxtLink to="/browse" class="btn btn-orange" @click="ui.brokerOpen = false">Browse properties</NuxtLink>
+            <NuxtLink to="/agents" class="btn btn-ghost" @click="ui.brokerOpen = false">Find an agent</NuxtLink>
+          </div>
         </div>
       </div>
     </Transition>

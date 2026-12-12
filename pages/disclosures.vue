@@ -20,7 +20,7 @@ const sections = [
   {
     heading: 'Site features and data',
     paragraphs: [
-      'Accounts, messages, saved properties, inquiries, viewing requests, and verification records currently stay in the browser where they are created. These features do not connect users across devices or submit information to a BahayHub server. Demo accounts and seeded records may appear and are not actual offers or confirmations.'
+      'BahayHub uses its API service for account authentication, messages, saved properties, inquiries, appointments, offers, and verification submissions. These records may be visible to the account holder and authorized participants or administrators. Owner property-submission forms are currently browser-only and are not sent to the API or published. A submitted request or offer is not itself a completed transaction or proof of property ownership.'
     ]
   },
   {

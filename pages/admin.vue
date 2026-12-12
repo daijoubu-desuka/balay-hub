@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ClientRequest } from '~/stores/requests'
 import type { OwnerListingStatus } from '~/stores/owner-listings'
-import type { Property } from '~/stores/properties'
+import { apiRequest } from '~/utils/api'
 
 definePageMeta({ middleware: 'auth', ssr: false })
 useHead({ title: 'Admin Workspace | BahayHub Butuan' })
@@ -11,6 +11,7 @@ const ui = useUiStore()
 const router = useRouter()
 const route = useRoute()
 const pay = usePaymentStore()
+const offerStore = useOfferStore()
 const creds = useCredentialStore()
 const idChecks = useIdCheckStore()
 const msgStore = useMessageStore()
@@ -107,90 +108,59 @@ interface RegisteredAgent {
   verified: boolean
   activeListings: number
   closedDeals: number
-  rating: number
+  rating: string
 }
 
-const agentsList = ref<RegisteredAgent[]>([
-  {
-    id: 'AGT-01',
-    name: 'Daniel Bantillo',
-    email: 'daniel@bahayhub.test',
-    phone: '+63 917 889 4410',
-    license: 'PRC REB #0025561',
-    specialization: 'Residential Sales & Local Properties',
-    verified: true,
-    activeListings: 3,
-    closedDeals: 12,
-    rating: 5.0
-  },
-  {
-    id: 'AGT-02',
-    name: 'John Mark Lugsanay',
-    email: 'johnmark@bahayhub.test',
-    phone: '+63 918 332 5566',
-    license: 'PRC REB #0033964',
-    specialization: 'Lots & Residential Sales',
-    verified: true,
-    activeListings: 3,
-    closedDeals: 9,
-    rating: 5.0
-  },
-  {
-    id: 'AGT-03',
-    name: 'Ace Nathaniel Magbanua',
-    email: 'ace@bahayhub.test',
-    phone: '+63 919 445 6677',
-    license: 'PRC REB #0032518',
-    specialization: 'Commercial Leasing & Condos',
-    verified: true,
-    activeListings: 3,
-    closedDeals: 11,
-    rating: 5.0
-  }
-])
-
-function toggleAgentVerification(a: RegisteredAgent) {
-  a.verified = !a.verified
-  const msg = a.verified
-    ? `Agent ${a.name} verified! Credentials confirmed.`
-    : `Agent ${a.name} marked as Pending Verification.`
-  ui.toast(msg, a.verified ? 'success' : 'info')
-  logActivity('Agents', `Admin updated verification status for ${a.name} to ${a.verified ? 'Verified' : 'Pending'}`)
-}
+const agentsList = computed<RegisteredAgent[]>(() => auth.users
+  .filter(user => user.role === 'agent')
+  .map(user => {
+    const credential = creds.of(user.id)
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone || 'Not provided',
+      license: credential ? `${credential.licenseType} ${prcLabel(credential.prcLicenseNo)}` : 'License not submitted',
+      specialization: user.title || 'Agent profile not set',
+      verified: creds.isVerified(user.id),
+      activeListings: propertyStore.items.filter(property => property.agent.id === user.id && property.status === 'available').length,
+      closedDeals: pay.items.filter(payment => payment.agentId === user.id && payment.status === 'Paid').length,
+      rating: 'Not rated'
+    }
+  }))
 
 const showAddAgentModal = ref(false)
 const newAgentForm = reactive({
   name: '',
   email: '',
   phone: '',
-  license: '',
-  specialization: 'Residential Sales'
+  password: ''
 })
 
-function addAgent() {
-  if (!newAgentForm.name.trim() || !newAgentForm.email.trim()) {
-    ui.toast('Please provide agent name and email.', 'error')
+async function addAgent() {
+  const [firstName, ...lastParts] = newAgentForm.name.trim().split(/\s+/)
+  const lastName = lastParts.join(' ')
+  if (!firstName || !lastName || !newAgentForm.email.trim() || newAgentForm.password.length < 8) {
+    ui.toast('Enter the agent’s full name, email, and a temporary password of at least 8 characters.', 'error')
     return
   }
-  agentsList.value.unshift({
-    id: `AGT-${(agentsList.value.length + 1).toString().padStart(2, '0')}`,
-    name: newAgentForm.name.trim(),
-    email: newAgentForm.email.trim(),
-    phone: newAgentForm.phone.trim() || 'Not provided',
-    license: newAgentForm.license.trim() || 'Not provided',
-    specialization: newAgentForm.specialization,
-    verified: false,
-    activeListings: 0,
-    closedDeals: 0,
-    rating: 5.0
-  })
-  ui.toast(`Agent ${newAgentForm.name.trim()} registered. License verification is still pending.`, 'success')
-  logActivity('Agents', `New agent ${newAgentForm.name} onboarded by Admin`)
-  showAddAgentModal.value = false
-  newAgentForm.name = ''
-  newAgentForm.email = ''
-  newAgentForm.phone = ''
-  newAgentForm.license = ''
+  try {
+    const agent = await auth.createAgent({
+      firstName,
+      lastName,
+      email: newAgentForm.email,
+      password: newAgentForm.password,
+      phone: newAgentForm.phone.trim() || undefined
+    })
+    ui.toast(`Agent account created for ${agent.name}.`, 'success')
+    showAddAgentModal.value = false
+    newAgentForm.name = ''
+    newAgentForm.email = ''
+    newAgentForm.phone = ''
+    newAgentForm.password = ''
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The agent account could not be created.', 'error')
+  }
 }
 
 // 2. Client Requests Master Queue
@@ -210,16 +180,37 @@ const filteredRequests = computed(() => {
   })
 })
 
-function assignAgentToRequest(req: ClientRequest, agentName: string) {
-  requestStore.assignAgent(req.id, agentName)
-  ui.toast(`Request ${req.id} assigned to ${agentName}.`, 'success')
-  logActivity('Inquiries', `Assigned ${req.id} to ${agentName}`)
+async function assignAgentToRequest(req: ClientRequest, agentName: string) {
+  const assignedAgent = auth.users.find(user => user.role === 'agent' && user.name === agentName)
+  if (agentName !== 'Unassigned' && !assignedAgent) {
+    ui.toast('That agent account is unavailable. Refresh the directory and try again.', 'error')
+    return
+  }
+  try {
+    await requestStore.assignAgent(req.id, assignedAgent?.id ?? null, auth.accessToken)
+    ui.toast(`Request ${req.id} assigned to ${agentName}.`, 'success')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The request could not be assigned.', 'error')
+  }
 }
 
-function resolveRequest(req: ClientRequest) {
-  requestStore.updateStatus(req.id, 'Resolved')
-  ui.toast(`Request ${req.id} marked as Resolved.`, 'success')
-  logActivity('Inquiries', `Request ${req.id} closed as Resolved by Admin`)
+async function resolveRequest(req: ClientRequest) {
+  try {
+    await requestStore.updateStatus(req.id, 'Resolved', auth.accessToken)
+    ui.toast(`Request ${req.id} marked as Resolved.`, 'success')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The request could not be resolved.', 'error')
+  }
+}
+
+async function toggleRequestPriority(req: ClientRequest) {
+  const priority = req.priority === 'Urgent' ? 'Normal' : 'Urgent'
+  try {
+    await requestStore.updatePriority(req.id, priority, auth.accessToken)
+    ui.toast(`Priority set to ${priority}.`, 'success')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The request priority could not be updated.', 'error')
+  }
 }
 
 // 3. Listing Review Queue
@@ -237,52 +228,17 @@ interface ModerationListing {
 
 const viewListing = ref('')
 const curListing = computed(() => moderationListings.value.find(l => l.id === viewListing.value))
-const moderationListings = ref<ModerationListing[]>([
-  {
-    id: 'LST-201',
-    title: 'Riverside Modern Villa - Doongan',
-    location: 'Doongan, Butuan City',
-    price: '₱9,200,000',
-    type: 'Single Family Villa',
-    submittedBy: 'John Mark Lugsanay',
-    submittedDate: 'Oct 18, 2026',
-    status: 'Awaiting Review',
-    notes: 'Submitted for verification with title deed and tax declaration attached.'
-  },
-  {
-    id: 'LST-202',
-    title: 'Montilla Blvd Commercial Space',
-    location: 'Montilla Blvd, Butuan City',
-    price: '₱60,000 / mo',
-    type: 'Commercial',
-    submittedBy: 'Ace Nathaniel Magbanua',
-    submittedDate: 'Oct 17, 2026',
-    status: 'Approved & Published',
-    notes: 'Commercial zoning clearance verified with Butuan City Hall.'
-  },
-  {
-    id: 'LST-203',
-    title: 'Ampayon Agricultural / Commercial Land',
-    location: 'Ampayon Highway, Butuan City',
-    price: '₱18,500,000',
-    type: 'Commercial Lot',
-    submittedBy: 'Daniel Bantillo',
-    submittedDate: 'Oct 16, 2026',
-    status: 'Approved & Published',
-    notes: 'Clean title verified. Road right-of-way confirmed.'
-  },
-  {
-    id: 'LST-204',
-    title: 'Bancasi 3BR Family Bungalow',
-    location: 'Bancasi, Butuan City',
-    price: '₱5,800,000',
-    type: 'Residential House',
-    submittedBy: 'John Mark Lugsanay',
-    submittedDate: 'Oct 15, 2026',
-    status: 'Needs Revision',
-    notes: 'Please attach updated floor layout and clear copy of building permit.'
-  }
-])
+const moderationListings = computed<ModerationListing[]>(() => propertyStore.reviewQueue.map(property => ({
+  id: property.id,
+  title: property.title,
+  location: property.location,
+  price: `${peso(property.price)}${property.listing === 'rent' ? ' / mo' : ''}`,
+  type: property.type,
+  submittedBy: property.agent.name,
+  submittedDate: property.createdAt ? fmtDate(property.createdAt) : 'Date unavailable',
+  status: 'Awaiting Review',
+  notes: property.moderationNote || 'Submitted for admin review.'
+})))
 
 const modFilter = ref<string>('All')
 const filteredModeration = computed(() => {
@@ -290,16 +246,13 @@ const filteredModeration = computed(() => {
   return moderationListings.value.filter(l => l.status === modFilter.value)
 })
 
-function setListingStatus(item: ModerationListing, s: ModerationListing['status']) {
-  item.status = s
-  if (s === 'Approved & Published') {
-    ui.toast(`Listing ${item.id} (${item.title}) approved and published!`, 'success')
-    logActivity('Listings', `Admin published listing ${item.id}: ${item.title}`)
-  } else if (s === 'Needs Revision') {
-    ui.toast(`Revision requested for listing ${item.id}.`, 'info')
-    logActivity('Listings', `Admin requested revision for listing ${item.id}`)
-  } else {
-    ui.toast(`Listing ${item.id} marked as ${s}.`, 'info')
+async function setListingStatus(item: ModerationListing, s: ModerationListing['status']) {
+  const status = s === 'Approved & Published' ? 'published' : s === 'Needs Revision' ? 'needs_revision' : 'rejected'
+  try {
+    await propertyStore.moderateListing(item.id, status, '', auth.accessToken)
+    ui.toast(s === 'Approved & Published' ? `Listing ${item.id} published.` : `Listing ${item.id} marked ${s}.`, s === 'Rejected' ? 'info' : 'success')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The listing could not be reviewed.', 'error')
   }
 }
 
@@ -313,73 +266,23 @@ function reviewOwnerSubmission(id: string, status: OwnerListingStatus) {
   if (!submission) return
   ownerListingStore.review(id, status, ownerReviewNotes[id] ?? '')
   ui.toast(`${submission.propertyTitle}: ${status}.`, status === 'Declined' ? 'info' : 'success')
-  logActivity('Listings', `${submission.propertyTitle} owner submission set to ${status}`)
 }
-async function publishOwnerSubmission(id: string) {
+function assignOwnerSubmission(id: string) {
   const submission = ownerListingStore.items.find(item => item.id === id)
   const agent = assignableOwnerAgents.value.find(user => user.id === ownerAgentAssignments[id])
   if (!submission || submission.status !== 'Approved for agent follow-up') {
-    ui.toast('Approve the submission before publishing it.', 'error')
+    ui.toast('Approve the submission before assigning an agent.', 'error')
     return
   }
   if (!agent) {
     ui.toast('Choose a verified agent to assign this property to.', 'error')
     return
   }
-  if (!submission.photos.length) {
-    ui.toast('At least one property photo is required before publishing.', 'error')
+  if (!ownerListingStore.assignAgent(id, agent.name)) {
+    ui.toast('The agent could not be assigned to this submission.', 'error')
     return
   }
-  const typeByName: Record<string, string> = {
-    'House and lot': 'house-lot',
-    Condominium: 'condominium',
-    Townhouse: 'townhouse',
-    Land: 'land',
-    Commercial: 'commercial',
-    Apartment: 'apartment'
-  }
-  const propertyType = typeByName[submission.propertyType]
-  if (!propertyType) {
-    ui.toast('This property type cannot be published yet.', 'error')
-    return
-  }
-  const property: Property = {
-    id: `owner-listing-${submission.id.toLowerCase()}`,
-    title: submission.propertyTitle,
-    listing: submission.listingType === 'Rent' ? 'rent' : 'sale',
-    type: propertyType,
-    price: submission.askingPrice,
-    location: submission.location,
-    beds: submission.bedrooms,
-    baths: submission.bathrooms,
-    sqm: submission.floorArea,
-    lot: null,
-    stage: 'resale',
-    status: 'available',
-    hoa: 0,
-    development: false,
-    badge: 'Owner listed',
-    tag: submission.listingType === 'Rent' ? 'For Rent' : 'For Sale',
-    note: null,
-    features: [],
-    agent: { name: agent.name, initials: agent.name.split(' ').map(part => part[0]).slice(0, 2).join('').toUpperCase() },
-    images: submission.photos,
-    description: submission.description,
-    cta: null
-  }
-  await propertyStore.load()
-  if (!propertyStore.loaded) {
-    ui.toast(propertyStore.error || 'The public property list could not be loaded.', 'error')
-    return
-  }
-  ownerListingStore.publish(id, agent.name, property)
-  if (submission.status !== 'Published') {
-    ui.toast('This submission could not be published. Please try again.', 'error')
-    return
-  }
-  propertyStore.syncOwnerListings()
-  ui.toast(`${submission.propertyTitle} is assigned to ${agent.name} and published.`, 'success')
-  logActivity('Listings', `${submission.propertyTitle} published and assigned to ${agent.name}`)
+  ui.toast(`${submission.propertyTitle} assigned to ${agent.name} for follow-up. This browser-only submission was not published.`, 'success')
 }
 
 // 4. Appointments & Offers Monitor
@@ -390,21 +293,7 @@ interface AdminAppointment {
   property: string
   date: string
   time: string
-  status: 'Confirmed' | 'Pending' | 'Completed'
-}
-
-function adminDateInputValue(date: Date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-function adminDateAfter(days: number) {
-  const date = new Date()
-  date.setHours(12, 0, 0, 0)
-  date.setDate(date.getDate() + days)
-  return adminDateInputValue(date)
+  status: 'Confirmed' | 'Pending' | 'Completed' | 'Cancelled'
 }
 
 function adminAppointmentDateLabel(value: string) {
@@ -412,12 +301,18 @@ function adminAppointmentDateLabel(value: string) {
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(new Date(year, month - 1, day))
 }
 
-const adminAppts = ref<AdminAppointment[]>([
-  { id: 'AP-1', client: 'Maria Santos', agent: 'Daniel Bantillo', property: 'Uptown Butuan 2BR Condominium', date: adminDateAfter(3), time: '10:00 AM', status: 'Confirmed' },
-  { id: 'AP-2', client: 'Carlos Mendoza', agent: 'John Mark Lugsanay', property: 'Downtown Butuan Executive Loft', date: adminDateAfter(5), time: '02:30 PM', status: 'Pending' },
-  { id: 'AP-3', client: 'Dr. Leah Gonzales', agent: 'Ace Nathaniel Magbanua', property: 'Modern Tropical House with Pool', date: adminDateAfter(8), time: '09:00 AM', status: 'Confirmed' },
-  { id: 'AP-4', client: 'Engr. Roberto Gomez', agent: 'Ace Nathaniel Magbanua', property: 'J.C. Aquino Commercial Space', date: adminDateAfter(9), time: '03:00 PM', status: 'Confirmed' }
-])
+const adminAppts = computed<AdminAppointment[]>(() => propertyStore.appointments.map(appointment => {
+  const scheduledAt = new Date(appointment.scheduledAt)
+  return {
+    id: String(appointment.id),
+    client: appointment.clientName,
+    agent: auth.users.find(user => user.id === appointment.agentId)?.name || 'Assigned property agent',
+    property: appointment.title,
+    date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(scheduledAt),
+    time: new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' }).format(scheduledAt),
+    status: appointment.status.charAt(0).toUpperCase() + appointment.status.slice(1) as AdminAppointment['status']
+  }
+}))
 
 interface AdminOffer {
   id: string
@@ -429,54 +324,80 @@ interface AdminOffer {
   status: 'Pending Review' | 'Accepted' | 'Countered' | 'Declined'
 }
 
-const adminOffers = ref<AdminOffer[]>([
-  { id: 'OF-8801', property: 'Uptown Butuan 2BR Condominium', buyer: 'Engr. Roberto Gomez', agent: 'Daniel Bantillo', askingPrice: '₱4,500,000', offeredAmount: '₱4,250,000', status: 'Pending Review' },
-  { id: 'OF-8794', property: 'Downtown Butuan Executive Loft', buyer: 'Carlos Mendoza', agent: 'John Mark Lugsanay', askingPrice: '₱35,000 / mo', offeredAmount: '₱32,000 / mo', status: 'Countered' },
-  { id: 'OF-8750', property: 'Modern Tropical House with Pool', buyer: 'Dr. Leah Gonzales', agent: 'Ace Nathaniel Magbanua', askingPrice: '₱12,800,000', offeredAmount: '₱12,500,000', status: 'Accepted' }
-])
+const adminOffers = computed<AdminOffer[]>(() => offerStore.items.map(offer => ({
+  id: offer.id,
+  property: offer.property,
+  buyer: offer.buyer,
+  agent: offer.agent,
+  askingPrice: `${peso(offer.askingPrice)}${offer.listing === 'rent' ? ' / mo' : ''}`,
+  offeredAmount: `${peso(offer.offeredAmount)}${offer.listing === 'rent' ? ' / mo' : ''}`,
+  status: offer.status === 'Pending' ? 'Pending Review' : offer.status
+})))
+
+async function updateAdminAppointment(appointment: AdminAppointment) {
+  const current = propertyStore.appointments.find(item => String(item.id) === appointment.id)
+  if (!current) return
+  if (current.status.toLowerCase() === 'completed' || current.status.toLowerCase() === 'cancelled') return
+  try {
+    await propertyStore.updateAppointment(current.id, 'completed', auth.accessToken)
+    ui.toast('Appointment marked completed.', 'success')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The appointment could not be updated.', 'error')
+  }
+}
 
 const apptsOffersMode = ref<'viewings' | 'offers'>('viewings')
 
 // 5. Activity Audit Log
 interface ActivityEvent {
   id: string
-  category: 'Listings' | 'Agents' | 'Inquiries' | 'System'
+  category: 'Listings' | 'Agents' | 'Inquiries' | 'Appointments' | 'Reservations' | 'Offers' | 'Payments' | 'Verification' | 'System'
   title: string
   time: string
   badgeColor: string
 }
 
-const activityEvents = ref<ActivityEvent[]>([
-  { id: 'EV-101', category: 'Inquiries', title: 'Request REQ-1062 assigned to Agent Ace Nathaniel Magbanua', time: '10 mins ago', badgeColor: 'orange' },
-  { id: 'EV-102', category: 'Agents', title: 'Agent John Mark Lugsanay PRC License renewed & verified', time: '35 mins ago', badgeColor: 'green' },
-  { id: 'EV-103', category: 'Listings', title: 'Listing LST-202 (Montilla Blvd Commercial) published to directory', time: '2 hours ago', badgeColor: 'blue' },
-  { id: 'EV-104', category: 'Inquiries', title: 'New buyer inquiry submitted for Uptown Butuan 2BR Condominium', time: '3 hours ago', badgeColor: 'orange' },
-  { id: 'EV-105', category: 'System', title: 'Local database state snapshot saved in browser storage', time: '5 hours ago', badgeColor: 'navy' }
-])
+interface ApiActivityEvent {
+  id: number
+  category: string
+  message: string
+  createdAt: string
+}
+
+const categoryLabel = (category: string): ActivityEvent['category'] => {
+  const label = category.charAt(0).toUpperCase() + category.slice(1).toLowerCase()
+  return ['Listings', 'Agents', 'Inquiries', 'Appointments', 'Reservations', 'Offers', 'Payments', 'Verification'].includes(label)
+    ? label as ActivityEvent['category']
+    : 'System'
+}
+const activityEvents = ref<ActivityEvent[]>([])
+const activityError = ref('')
+onMounted(async () => {
+  try {
+    const records = await apiRequest<ApiActivityEvent[]>('/admin/activity?limit=100', { token: auth.accessToken })
+    activityEvents.value = records.map(record => {
+      const category = categoryLabel(record.category)
+      const badgeColor = category === 'Agents' || category === 'Verification' ? 'green'
+        : category === 'Listings' ? 'blue'
+          : category === 'System' ? 'navy' : 'orange'
+      return {
+        id: String(record.id),
+        category,
+        title: record.message,
+        time: new Date(record.createdAt).toLocaleString('en-PH'),
+        badgeColor
+      }
+    })
+  } catch (error) {
+    activityError.value = error instanceof Error ? error.message : 'The activity log could not be loaded.'
+  }
+})
 
 const activityFilter = ref<string>('All')
 const filteredActivity = computed(() => {
   if (activityFilter.value === 'All') return activityEvents.value
   return activityEvents.value.filter(e => e.category === activityFilter.value)
 })
-
-function logActivity(cat: ActivityEvent['category'], title: string) {
-  activityEvents.value.unshift({
-    id: `EV-${101 + activityEvents.value.length}`,
-    category: cat,
-    title,
-    time: 'Just now',
-    badgeColor: cat === 'Agents' ? 'green' : cat === 'Listings' ? 'blue' : 'orange'
-  })
-}
-
-const newAuditNote = ref('')
-function addAuditNote() {
-  if (!newAuditNote.value.trim()) return
-  logActivity('System', `Admin Note: ${newAuditNote.value.trim()}`)
-  ui.toast('Audit note logged.', 'success')
-  newAuditNote.value = ''
-}
 
 async function exportAuditLog() {
   const jsonStr = JSON.stringify(activityEvents.value, null, 2)
@@ -491,8 +412,8 @@ async function exportAuditLog() {
 }
 
 // Stats computed
-const publishedCount = computed(() => moderationListings.value.filter(l => l.status === 'Approved & Published').length + 3)
-const reviewCount = computed(() => moderationListings.value.filter(l => l.status === 'Awaiting Review').length + ownerListingStore.pendingCount)
+const publishedCount = computed(() => propertyStore.items.filter(property => property.moderationStatus === 'published').length)
+const reviewCount = computed(() => propertyStore.reviewQueue.length + ownerListingStore.pendingCount)
 const verifiedCredentialCount = computed(() => creds.items.filter(c => creds.isVerified(c.agentId)).length)
 const openReqCount = computed(() => requests.value.filter(r => r.statusTag !== 'Resolved').length)
 const tabsWithBadges = computed(() => tabs.map(t => ({ ...t, badge: badgeOf(t.id) })))
@@ -793,7 +714,7 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
                 </button>
                 <button
                   class="btn btn-ghost btn-sm"
-                  @click="r.priority = r.priority === 'Urgent' ? 'Normal' : 'Urgent'; ui.toast(`Priority set to ${r.priority}`, 'info')"
+                  @click="toggleRequestPriority(r)"
                 >
                   Toggle priority
                 </button>
@@ -834,12 +755,8 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
               <input v-model="newAgentForm.phone" class="input" placeholder="+63 917 000 0000" />
             </div>
             <div class="form-row">
-              <label>PRC License Number</label>
-              <input v-model="newAgentForm.license" class="input" placeholder="PRC REB #0000000" />
-            </div>
-            <div class="form-row" style="grid-column:1/-1">
-              <label>Specialization</label>
-              <input v-model="newAgentForm.specialization" class="input" placeholder="e.g. Condominium & Commercial Leases" />
+              <label>Temporary account password</label>
+              <input v-model="newAgentForm.password" type="password" class="input" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required />
             </div>
             <div style="grid-column:1/-1;display:flex;justify-content:flex-end;gap:10px;margin-top:10px">
               <button type="button" class="btn btn-ghost btn-sm" @click="showAddAgentModal = false">Cancel</button>
@@ -867,7 +784,7 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
             <div class="ws-agent-metrics-row">
               <div class="ws-agent-metric"><span>Active Listings</span><b>{{ a.activeListings }}</b></div>
               <div class="ws-agent-metric"><span>Closed Deals</span><b>{{ a.closedDeals }}</b></div>
-              <div class="ws-agent-metric"><span>Client Rating</span><b>{{ a.rating }} / 5</b></div>
+              <div class="ws-agent-metric"><span>Client Rating</span><b>{{ a.rating }}</b></div>
             </div>
 
             <div class="ws-agent-contact-box">
@@ -879,9 +796,9 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
               <button
                 class="btn btn-sm"
                 :class="a.verified ? 'btn-ghost' : 'btn-navy'"
-                @click="toggleAgentVerification(a)"
+                @click="activeTab = 'verification'"
               >
-                {{ a.verified ? 'Revoke Verification' : 'Verify Agent License' }}
+                {{ a.verified ? 'View License' : 'Review License' }}
               </button>
               <button class="btn btn-soft btn-sm" @click="activeTab = 'client-reqs'; reqSearch = a.name">
                 View Queue
@@ -897,11 +814,11 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
           <div>
             <p class="ws-section-eyebrow">Listing Moderation</p>
             <h2 class="ws-section-title">Listing Review Queue ({{ filteredModeration.length + ownerListingStore.items.length }})</h2>
-            <p class="ws-section-sub">Review owner advertising requests and agent listing submissions before properties are advertised.</p>
+            <p class="ws-section-sub">Agent listing reviews are live. Owner submissions below exist only in this browser and are not published to the API.</p>
           </div>
           <div class="ws-filter-pills">
             <button
-              v-for="f in ['All', 'Awaiting Review', 'Approved & Published', 'Needs Revision']" :key="f"
+              v-for="f in ['All', 'Awaiting Review']" :key="f"
               :class="['pill', { 'active-pill': modFilter === f }]"
               :aria-pressed="modFilter === f"
               @click="modFilter = f"
@@ -918,13 +835,14 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
               <h3 class="ws-card-title">Property advertising requests ({{ ownerListingStore.items.length }})</h3>
               <p class="ws-section-sub">Contact the owner and verify their authority to advertise. Approval here does not publish the property.</p>
             </div>
+            <p v-if="propertyStore.reviewQueueError" class="err" role="alert">{{ propertyStore.reviewQueueError }}</p>
           </div>
           <div v-if="ownerListingStore.items.length" class="ws-cards-stack">
             <article v-for="submission in ownerListingStore.items" :key="submission.id" class="ws-card ws-mod-card">
               <div class="ws-mod-top">
                 <div>
                   <span class="ws-badge ws-badge-navy">{{ submission.id }}</span>
-                  <span :class="['ws-badge', submission.status === 'Declined' ? 'ws-badge-outline' : ['Approved for agent follow-up', 'Published'].includes(submission.status) ? 'ws-badge-green' : submission.status === 'Pending review' ? 'ws-badge-orange' : 'ws-badge-blue']" style="margin-left:6px">{{ submission.status }}</span>
+                  <span :class="['ws-badge', submission.status === 'Declined' ? 'ws-badge-outline' : submission.status === 'Approved for agent follow-up' ? 'ws-badge-green' : submission.status === 'Pending review' ? 'ws-badge-orange' : 'ws-badge-blue']" style="margin-left:6px">{{ submission.status }}</span>
                   <h3 style="font-size:18px;font-weight:700;color:var(--ink);margin-top:7px">{{ submission.propertyTitle }}</h3>
                   <p style="color:var(--muted)">{{ submission.listingType }} · {{ submission.propertyType }} · {{ submission.location }}<template v-if="submission.address"> · {{ submission.address }}</template></p>
                   <p style="color:var(--muted)">Owner: <b style="color:var(--navy)">{{ submission.ownerName }}</b> · <a :href="`mailto:${submission.ownerEmail}`">{{ submission.ownerEmail }}</a> · {{ submission.ownerPhone }}</p>
@@ -960,14 +878,13 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
                 </div>
                 <p v-if="!assignableOwnerAgents.length" class="x-muted">There are no verified agents available to assign.</p>
               </div>
-              <div v-if="submission.status !== 'Published'" class="ws-mod-actions" style="margin-top:12px">
+              <div class="ws-mod-actions" style="margin-top:12px">
                 <button class="btn btn-ghost btn-sm" @click="reviewOwnerSubmission(submission.id, 'Contact owner')">Mark contacted</button>
                 <button v-if="submission.status !== 'Approved for agent follow-up'" class="btn btn-navy btn-sm" @click="reviewOwnerSubmission(submission.id, 'Approved for agent follow-up')">Approve for agent follow-up</button>
-                <button v-if="submission.status === 'Approved for agent follow-up'" class="btn btn-navy btn-sm" :disabled="!ownerAgentAssignments[submission.id] || !submission.photos.length" @click="publishOwnerSubmission(submission.id)">Assign &amp; publish</button>
+                <button v-if="submission.status === 'Approved for agent follow-up'" class="btn btn-navy btn-sm" :disabled="!ownerAgentAssignments[submission.id]" @click="assignOwnerSubmission(submission.id)">Assign for follow-up</button>
                 <button class="btn btn-ghost btn-sm" @click="reviewOwnerSubmission(submission.id, 'Needs more info')">Request more info</button>
                 <button class="btn btn-soft btn-sm" @click="reviewOwnerSubmission(submission.id, 'Declined')">Decline</button>
               </div>
-              <NuxtLink v-if="submission.publishedProperty" :to="`/property/${submission.publishedProperty.id}`" class="btn btn-ghost btn-sm" style="margin-top:10px">Open public listing</NuxtLink>
             </article>
           </div>
           <p v-else class="x-empty">No owner advertising requests yet.</p>
@@ -1061,13 +978,8 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
                 <small style="color:var(--muted)"><Icon name="calendar" /> {{ adminAppointmentDateLabel(a.date) }} at {{ a.time }}</small>
               </div>
               <div style="display:flex;align-items:center;gap:10px">
-                <span :class="['ws-badge', a.status === 'Confirmed' ? 'ws-badge-green' : 'ws-badge-orange']">{{ a.status }}</span>
-                <button
-                  class="btn btn-ghost btn-sm"
-                  @click="a.status = a.status === 'Confirmed' ? 'Completed' : 'Confirmed'; ui.toast(`Appointment marked as ${a.status}`, 'info')"
-                >
-                  Update
-                </button>
+                <span :class="['ws-badge', a.status === 'Confirmed' ? 'ws-badge-green' : a.status === 'Completed' ? 'ws-badge-outline' : 'ws-badge-orange']">{{ a.status }}</span>
+                <button v-if="a.status !== 'Completed' && a.status !== 'Cancelled'" class="btn btn-ghost btn-sm" @click="updateAdminAppointment(a)">Mark completed</button>
               </div>
             </div>
           </div>
@@ -1112,7 +1024,7 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
           <div class="ws-audit-controls">
             <div class="ws-filter-pills">
               <button
-                v-for="f in ['All', 'Listings', 'Agents', 'Inquiries', 'System']" :key="f"
+                v-for="f in ['All', 'Listings', 'Agents', 'Inquiries', 'Appointments', 'Reservations', 'Offers', 'Payments', 'Verification', 'System']" :key="f"
                 :class="['pill', { 'active-pill': activityFilter === f }]"
                 :aria-pressed="activityFilter === f"
                 @click="activityFilter = f"
@@ -1124,21 +1036,9 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
           </div>
         </div>
 
-        <!-- Add Manual Audit Note -->
-        <div class="ws-card" style="margin-bottom:18px;padding:16px">
-          <form class="ws-audit-note-form" @submit.prevent="addAuditNote">
-            <input
-              v-model="newAuditNote"
-              class="input ws-audit-note-input"
-              placeholder="Add an audit note..."
-            />
-            <button type="submit" class="btn btn-navy btn-sm ws-audit-note-submit">
-              + Log Note
-            </button>
-          </form>
-        </div>
-
         <div class="ws-card">
+          <p v-if="activityError" class="err" role="alert">{{ activityError }}</p>
+          <p v-else-if="!filteredActivity.length" class="x-empty">No activity records found.</p>
           <div class="ws-activity-list">
             <div v-for="ev in filteredActivity" :key="ev.id" class="ws-activity-row">
               <span :class="['ws-badge', `ws-badge-${ev.badgeColor}`]">{{ ev.category }}</span>

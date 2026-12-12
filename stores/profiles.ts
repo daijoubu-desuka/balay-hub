@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { apiRequest } from '~/utils/api'
+import type { Role } from '~/stores/auth'
 
 export interface Profile { photo: string; phone: string; about: string; title: string; updatedAt: string }
 const blank = (): Profile => ({ photo: '', phone: '', about: '', title: '', updatedAt: '' })
@@ -31,6 +32,23 @@ export const useProfileStore = defineStore('profiles', {
         auth.user.about = updated.about ?? next.about
       }
       return true
+    },
+    async uploadPhoto(userId: string, file: File, token: string) {
+      const body = new FormData()
+      body.set('photo', file)
+      const updated = await apiRequest<{ photoUrl?: string | null }>('/users/me/photo', { method: 'POST', token, body })
+      const photo = updated.photoUrl || ''
+      this.items[userId] = { ...this.of(userId), photo }
+      const auth = useAuthStore()
+      if (auth.user?.id === userId) auth.user.photoUrl = photo || null
+      return photo
+    },
+    async removePhoto(userId: string, token: string) {
+      const updated = await apiRequest<{ photoUrl?: string | null }>('/users/me/photo', { method: 'DELETE', token })
+      const photo = updated.photoUrl || ''
+      this.items[userId] = { ...this.of(userId), photo }
+      const auth = useAuthStore()
+      if (auth.user?.id === userId) auth.user.photoUrl = photo || null
     }
   }
 })

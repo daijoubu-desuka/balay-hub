@@ -37,7 +37,7 @@ const mapReview = (review: ApiReview, agent: string, userId: string): Review => 
 })
 
 export const useReviewStore = defineStore('reviews', {
-  state: () => ({ items: [] as Review[] }),
+  state: () => ({ items: [] as Review[], error: '' }),
   getters: {
     forAgent: s => (name: string) => s.items.filter(r => r.agent === name).sort((a, b) => b.date.localeCompare(a.date)),
     stats: s => (name: string) => {
@@ -48,11 +48,17 @@ export const useReviewStore = defineStore('reviews', {
   },
   actions: {
     async load(agentId: string, agent: string, userId: string, token?: string) {
-      const reviews = await apiRequest<ApiReview[]>(`/agents/${encodeURIComponent(agentId)}/reviews`, { token })
-      this.items = [
-        ...this.items.filter(review => review.agent !== agent),
-        ...reviews.map(review => mapReview(review, agent, userId))
-      ]
+      this.error = ''
+      try {
+        const reviews = await apiRequest<ApiReview[]>(`/agents/${encodeURIComponent(agentId)}/reviews`, { token })
+        this.items = [
+          ...this.items.filter(review => review.agent !== agent),
+          ...reviews.map(review => mapReview(review, agent, userId))
+        ]
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : 'Agent reviews could not be loaded.'
+        throw error
+      }
     },
     async write(agentId: string, agent: string, userId: string, rating: number, text: string, deal: string, token: string) {
       const review = await apiRequest<ApiReview>(`/agents/${encodeURIComponent(agentId)}/reviews`, {
