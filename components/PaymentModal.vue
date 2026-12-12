@@ -1,5 +1,7 @@
 <script setup lang="ts">
-const props = defineProps<{ admin?: boolean; agents?: string[]; me: string }>()
+interface ClientOption { id: string; name: string; email?: string }
+
+const props = defineProps<{ admin?: boolean; agents?: string[]; clients?: ClientOption[]; me: string }>()
 const emit = defineEmits<{ close: [] }>()
 const pay = usePaymentStore()
 const ui = useUiStore()
@@ -15,11 +17,14 @@ watch(() => form.propertyTitle, title => {
 })
 const touched = ref(false)
 const box = ref<HTMLElement | null>(null)
+const clientSelection = ref('')
+const selectedClient = computed(() => props.clients?.find(client => client.id === clientSelection.value))
+const clientName = computed(() => selectedClient.value?.name || form.clientName.trim())
 const total = computed(() => form.type === 'Sale' ? Number(form.amount) || 0 : (Number(form.monthlyRent) || 0) * (Number(form.leaseMonths) || 0))
 
 const errors = computed(() => {
   const e: Record<string, string> = {}
-  if (form.clientName.trim().length < 2) e.clientName = 'Enter the client name.'
+  if (clientName.value.length < 2) e.clientName = 'Choose a client or enter the client name.'
   if (form.propertyTitle.trim().length < 2) e.propertyTitle = 'Enter the property.'
   if (form.type === 'Sale') { if (!(Number(form.amount) > 0)) e.amount = 'Enter the sale price.' }
   else {
@@ -42,7 +47,7 @@ async function submit() {
   const property = propertyStore.items.find(item => item.title === form.propertyTitle)
   try {
     await pay.add({
-    date: form.date, type: form.type, clientName: form.clientName.trim(), propertyTitle: form.propertyTitle.trim(), location: form.location,
+    date: form.date, type: form.type, clientName: clientName.value, propertyTitle: form.propertyTitle.trim(), location: form.location,
     amount: total.value,
     ...(property ? { propertyId: property.id } : {}),
     ...(props.admin && selectedAgent ? { agentId: selectedAgent.id } : {}),
@@ -84,8 +89,21 @@ const err = (k: string) => (touched.value ? errors.value[k] : '')
             <button type="button" :aria-pressed="form.type === 'Rent'" @click="form.type = 'Rent'">Rent</button>
           </div>
           <div class="ws-form-grid">
-            <div class="form-row"><label for="pm-client">Client name</label>
-              <input id="pm-client" v-model="form.clientName" class="input" placeholder="Client name" :aria-invalid="!!err('clientName')" />
+            <div class="form-row"><label :for="props.clients?.length && clientSelection !== 'manual' ? 'pm-client-choice' : 'pm-client'">{{ props.clients?.length && clientSelection !== 'manual' ? 'Client' : 'Client name' }}</label>
+              <select v-if="props.clients?.length" id="pm-client-choice" v-model="clientSelection" class="input" :aria-invalid="!!err('clientName')">
+                <option value="">Select an existing client…</option>
+                <option v-for="client in props.clients" :key="client.id" :value="client.id">{{ client.name }}{{ client.email ? ` · ${client.email}` : '' }}</option>
+                <option value="manual">Enter a name manually</option>
+              </select>
+              <input
+                v-if="!props.clients?.length || clientSelection === 'manual'"
+                id="pm-client"
+                v-model="form.clientName"
+                class="input"
+                placeholder="Client name"
+                :aria-invalid="!!err('clientName')"
+              />
+              <p v-if="props.clients?.length && clientSelection && clientSelection !== 'manual' && selectedClient" class="fine">This deal will be recorded under {{ selectedClient.name }}.</p>
               <p v-if="err('clientName')" class="err" role="alert">{{ err('clientName') }}</p></div>
             <div class="form-row"><label for="pm-prop">Property</label>
               <input id="pm-prop" v-model="form.propertyTitle" class="input" list="pm-properties" placeholder="Select or enter a property" :aria-invalid="!!err('propertyTitle')" />

@@ -27,6 +27,14 @@ const creds = useCredentialStore()
 const agentVerified = computed(() => !!p.value && (p.value.agent.prcVerified || creds.isVerifiedName(p.value.agent.name)))
 const saved = computed(() => !!p.value && store.saved.includes(p.value.id))
 const showOfferForm = ref(false)
+function messageListingAgent() {
+  const property = p.value
+  if (!property) return
+  void messageAgent(
+    { id: property.id, title: property.title },
+    { id: property.agent.id, name: property.agent.name, role: 'agent' }
+  )
+}
 function startOffer() {
   if (!auth.user || auth.user.role !== 'client') {
     ui.toast('Sign in to a client account to make an offer.')
@@ -125,7 +133,7 @@ async function share() {
               <div><NuxtLink :to="`/agents/${agentSlug(p.agent.name)}`" class="x-agent-link"><b style="font-size:15px">{{ p.agent.name }}</b></NuxtLink><small v-if="!agentVerified">Contact unverified</small><VerifiedBadge v-else /></div>
             </div>
             <ClientOnly>
-              <button v-if="auth.user?.role !== 'agent' && auth.user?.role !== 'admin'" class="btn btn-ghost" style="width:100%;justify-content:center;margin-bottom:14px" @click="messageAgent({ id: p.id, title: p.title })"><Icon name="mail" /> Message agent</button>
+              <button v-if="auth.user?.role !== 'agent' && auth.user?.role !== 'admin'" class="btn btn-ghost" style="width:100%;justify-content:center;margin-bottom:14px" @click="messageListingAgent"><Icon name="mail" /> Message agent</button>
             </ClientOnly>
             <h2 style="font-size:19px;margin-bottom:14px">{{ p.cta === 'Join Waitlist' ? 'Join the waitlist' : 'Contact this property' }}</h2>
             <InquiryForm :property-id="p.id" :title="p.title" />

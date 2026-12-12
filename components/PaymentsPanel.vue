@@ -3,13 +3,26 @@ import type { PayStatus } from '~/stores/payments'
 
 // Agent: "My deals" (own deals, read-only status). Admin: "Payment log" (all deals, status dropdown).
 const props = defineProps<{ mode: 'agent' | 'admin'; summary?: boolean }>()
+interface PaymentClientOption { id: string; name: string; email?: string }
+
 const pay = usePaymentStore()
 const auth = useAuthStore()
+const messages = useMessageStore()
 const ui = useUiStore()
 useFocusRow()
 
 const admin = props.mode === 'admin'
 const me = computed(() => auth.user?.name ?? '')
+const clients = computed<PaymentClientOption[]>(() => {
+  const available = admin
+    ? auth.users
+      .filter(user => user.role === 'client' && user.status === 'active')
+      .map(client => ({ id: client.id, name: client.name, email: client.email }))
+    : messages.contacts
+      .filter(person => person.role === 'client')
+      .map(client => ({ id: client.id, name: client.name }))
+  return available.sort((a, b) => a.name.localeCompare(b.name))
+})
 const list = computed(() => (admin ? pay.items : pay.items.filter(p => p.agent === me.value)))
 const filter = ref<'All' | 'Sale' | 'Rent'>('All')
 const rows = computed(() => list.value.filter(p => filter.value === 'All' || p.type === filter.value))
@@ -165,6 +178,6 @@ const countFmt = (n: number) => String(n)
         </div>
       </template>
     </ContextDrawer>
-    <PaymentModal v-if="showModal" :admin="admin" :agents="agents" :me="me" @close="showModal = false" />
+    <PaymentModal v-if="showModal" :admin="admin" :agents="agents" :clients="clients" :me="me" @close="showModal = false" />
   </div>
 </template>
