@@ -11,8 +11,9 @@ const groupDefinitions: Record<WorkspaceRole, { label: string; ids: string[] }[]
   ],
   admin: [
     { label: 'Workspace', ids: ['overview'] },
-    { label: 'Clients', ids: ['messages'] },
+    { label: 'Clients', ids: ['client-reqs', 'messages'] },
     { label: 'Operations', ids: ['agents', 'listing-review', 'appts-offers'] },
+    { label: 'Finance', ids: ['payments', 'commission', 'analytics'] },
     { label: 'Account', ids: ['verification', 'profile', 'activity'] }
   ]
 }
@@ -26,8 +27,12 @@ export const workspaceTabIcons: Record<string, string> = {
   verification: 'shield',
   profile: 'user',
   agents: 'user',
+  'client-reqs': 'list',
   'listing-review': 'home',
   'appts-offers': 'calendar',
+  payments: 'cash',
+  commission: 'building',
+  analytics: 'chart',
   activity: 'clock'
 }
 

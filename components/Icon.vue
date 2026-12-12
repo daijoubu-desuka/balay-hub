@@ -26,6 +26,7 @@ const paths: Record<string, string> = {
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   grid: '<rect x="4" y="4" width="7" height="7" rx="1.500"/><rect x="13" y="4" width="7" height="7" rx="1.500"/><rect x="4" y="13" width="7" height="7" rx="1.500"/><rect x="13" y="13" width="7" height="7" rx="1.500"/>',
   list: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  chart: '<path d="M4 20V4M4 20h17M8 16v-5M12 16V7M16 16v-8M20 16v-3"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
