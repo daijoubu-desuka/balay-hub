@@ -4,6 +4,8 @@ useHead({ title: 'My account | BahayHub Butuan' })
 
 const auth = useAuthStore()
 const store = usePropertyStore()
+const requestStore = useRequestStore()
+const messageStore = useMessageStore()
 const ui = useUiStore()
 const messageAgent = useMessageAgent()
 const face = useFace()
@@ -11,6 +13,7 @@ const router = useRouter()
 await store.load()
 const offerStore = useOfferStore()
 const myOffers = computed(() => offerStore.forClient(auth.user?.id ?? ''))
+const myInquiries = computed(() => requestStore.items.filter(inquiry => inquiry.clientId === auth.user?.id))
 const ownerListingStore = useOwnerListingStore()
 const myOwnerSubmissions = computed(() => ownerListingStore.forOwner(auth.user?.id ?? ''))
 const showOwnerForm = ref(false)
@@ -74,6 +77,14 @@ async function respondToCounter(id: string, status: 'Accepted' | 'Declined') {
   } catch (error) {
     ui.toast(error instanceof Error ? error.message : 'The offer could not be updated.', 'error')
   }
+}
+function contactInquiryAgent(inquiry: typeof requestStore.items[number]) {
+  const target = messageStore.contacts.find(person => person.id === inquiry.assignedAgentId)
+  if (!target || target.role !== 'agent') {
+    ui.toast('The assigned agent is not available for messaging yet.', 'error')
+    return
+  }
+  void messageAgent({ id: inquiry.propertyId, title: inquiry.property }, target)
 }
 function submitOwnerListing() {
   ownerFormTouched.value = true
@@ -271,17 +282,17 @@ function out() { ui.logoutConfirm = true }
           </div>
         </section>
         <section id="inquiries" class="panel" style="scroll-margin-top:90px">
-          <h2 style="font-size:20px;margin-bottom:14px">Viewing requests ({{ store.inquiries.length }})</h2>
-          <div v-if="store.inquiries.length">
-            <div v-for="i in store.inquiries" :key="i.id" class="inq">
+          <h2 style="font-size:20px;margin-bottom:14px">Viewing requests ({{ myInquiries.length }})</h2>
+          <p v-if="requestStore.error" class="err" role="alert">{{ requestStore.error }}</p>
+          <div v-else-if="myInquiries.length">
+            <div v-for="i in myInquiries" :key="i.id" class="inq">
               <div>
-                <b>{{ i.title }}</b>
-                <p style="color:var(--muted);font-size:13px">Preferred date: {{ fmt(i.date) }} · {{ i.phone }}</p>
-                <p v-if="i.message" style="margin-top:4px">{{ i.message }}</p>
+                <b>{{ i.property }}</b>
+                <p style="color:var(--muted);font-size:13px">Submitted {{ i.date }} · {{ i.status }}<template v-if="i.assignedAgentId"> · Agent {{ i.assignedAgent }}</template></p>
+                <p v-if="i.notes" style="margin-top:4px">{{ i.notes }}</p>
               </div>
               <div style="display:flex;gap:6px;align-items:center">
-                <button v-if="i.propertyId !== 'general'" class="btn btn-ghost btn-sm" @click="messageAgent({ id: i.propertyId, title: i.title })"><Icon name="mail" /> Message agent</button>
-                <button class="icon-btn" :aria-label="`Delete request for ${i.title}`" @click="store.removeInquiry(i.id)"><Icon name="trash" /></button>
+                <button v-if="i.assignedAgentId" class="btn btn-ghost btn-sm" @click="contactInquiryAgent(i)"><Icon name="mail" /> Message agent</button>
               </div>
             </div>
           </div>
