@@ -41,6 +41,7 @@ const cls = (s: string) => (s === 'Verified' ? 'paid' : s === 'Pending review' ?
     <div class="ws-card">
       <p class="ws-card-eyebrow">PRC verification</p>
       <h3 class="ws-card-title">Your license status</h3>
+      <p v-if="creds.error" class="err" role="alert">{{ creds.error }}</p>
       <template v-if="cred">
         <p style="margin:10px 0"><span class="x-pill" :class="cls(cred.status)">{{ cred.status }}</span> <VerifiedBadge v-if="cred.status === 'Verified'" /></p>
         <div class="x-match" style="margin:12px 0">

@@ -45,7 +45,7 @@ function transactionComplete(transaction: IDBTransaction): Promise<void> {
 const evidenceId = (scope: string, key: string) => `${scope}:${key}`
 
 export async function savePrcEvidence(scope: string, form: PrcForm): Promise<PrcEvidenceRefs> {
-  const files: [string, File | null][] = [
+  const files: ['license' | DocKey, File | null][] = [
     ['license', form.file],
     ...Object.entries(form.docs) as [DocKey, File | null][]
   ]

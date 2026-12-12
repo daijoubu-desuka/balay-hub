@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { apiRequest } from '~/utils/api'
+import { apiRequestAllPages } from '~/utils/api'
 
 export interface Agent {
   id: number
@@ -27,7 +27,7 @@ export const useAgentDirectoryStore = defineStore('agents', {
     async load() {
       if (this.loaded || import.meta.server) return
       try {
-        this.items = await apiRequest<Agent[]>('/agents?limit=50&page=1')
+        this.items = await apiRequestAllPages<Agent>(page => `/agents?limit=50&page=${page}`, {}, 50)
         this.loaded = true
         this.error = ''
       } catch (error) {

@@ -12,7 +12,7 @@ export interface Notice {
   link: string
 }
 
-interface ApiNotice extends Omit<Notice, 'id'> {
+interface ApiNotice extends Omit<Notice, 'id' | 'link'> {
   id: number
   link?: string | null
 }

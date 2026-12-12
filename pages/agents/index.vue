@@ -46,7 +46,7 @@ const hide = (e: Event) => ((e.target as HTMLImageElement).style.visibility = 'h
           <NuxtLink v-for="(a, i) in shown" :key="a.slug" v-reveal="i" :to="`/agents/${a.slug}`" class="ph-card x-agent-card">
             <div class="x-agent-cover" />
             <div class="x-agent-face">
-              <img v-if="face(a.id)" :src="face(a.id)" :alt="`Photo of ${a.name}`" />
+              <img v-if="a.photoUrl || face(a.id)" :src="a.photoUrl || face(a.id)" :alt="`Photo of ${a.name}`" />
               <span v-else aria-hidden="true">{{ initials(a.name) }}</span>
             </div>
             <div class="ph-body" style="text-align:center;align-items:center;padding-top:8px">

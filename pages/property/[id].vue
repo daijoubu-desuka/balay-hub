@@ -24,7 +24,7 @@ watch(() => route.params.id, () => { active.value = 0 })
 
 const messageAgent = useMessageAgent()
 const creds = useCredentialStore()
-const agentVerified = computed(() => !!p.value && creds.isVerifiedName(p.value.agent.name))
+const agentVerified = computed(() => !!p.value && (p.value.agent.prcVerified || creds.isVerifiedName(p.value.agent.name)))
 const saved = computed(() => !!p.value && store.saved.includes(p.value.id))
 const showOfferForm = ref(false)
 function startOffer() {
@@ -48,7 +48,7 @@ async function toggleSave() {
     return
   }
   try {
-    const savedNow = await store.toggleSaved(p.value.id)
+    const savedNow = await store.toggleSaved(p.value.id, p.value)
     ui.toast(savedNow ? 'Saved to your homes.' : 'Removed from saved homes.', savedNow ? 'success' : 'info')
   } catch (error) {
     ui.toast(error instanceof Error ? error.message : 'This home could not be saved.', 'error')
@@ -61,7 +61,16 @@ async function share() {
 
 <template>
   <div class="wrap" style="padding-top:20px;padding-bottom:30px">
-    <div v-if="!p" class="empty" style="margin:40px 0">
+    <div v-if="!store.loaded && !store.error" class="empty" style="margin:40px 0">
+      <Icon name="home" /><h2>Loading property details…</h2>
+      <p style="color:var(--muted)">Please wait while we load this listing.</p>
+    </div>
+    <div v-else-if="store.error" class="empty" style="margin:40px 0">
+      <Icon name="empty" /><h2>We couldn’t load this property</h2>
+      <p style="color:var(--muted)">{{ store.error }}</p>
+      <button type="button" class="btn btn-navy" @click="store.retry()">Try again</button>
+    </div>
+    <div v-else-if="!p" class="empty" style="margin:40px 0">
       <Icon name="empty" /><h2>We couldn’t find that property</h2>
       <p style="color:var(--muted)">It may have been removed or the link is incorrect.</p>
       <NuxtLink to="/browse" class="btn btn-navy">Back to listings</NuxtLink>
@@ -118,8 +127,11 @@ async function share() {
             <ClientOnly>
               <button v-if="auth.user?.role !== 'agent' && auth.user?.role !== 'admin'" class="btn btn-ghost" style="width:100%;justify-content:center;margin-bottom:14px" @click="messageAgent({ id: p.id, title: p.title })"><Icon name="mail" /> Message agent</button>
             </ClientOnly>
-            <h2 style="font-size:19px;margin-bottom:14px">{{ p.cta === 'Join Waitlist' ? 'Join the waitlist' : 'Request a viewing' }}</h2>
+            <h2 style="font-size:19px;margin-bottom:14px">{{ p.cta === 'Join Waitlist' ? 'Join the waitlist' : 'Contact this property' }}</h2>
             <InquiryForm :property-id="p.id" :title="p.title" />
+            <ClientOnly>
+              <AppointmentBooking :property-id="p.id" />
+            </ClientOnly>
             <ClientOnly>
               <button
                 v-if="p.status === 'available' && auth.user?.role !== 'agent' && auth.user?.role !== 'admin'"

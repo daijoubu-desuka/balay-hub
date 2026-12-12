@@ -45,6 +45,7 @@ const cls = (s: string) => (s === 'Verified' ? 'paid' : s === 'Pending review' ?
     <p class="ws-card-eyebrow">Verification queue</p>
     <h3 class="ws-card-title">Applications to review</h3>
     <p class="ws-card-sub">Approve or reject each PRC license submission. Rejected agents see your reason.</p>
+    <p v-if="creds.error" class="err" role="alert">{{ creds.error }}</p>
     <TransitionGroup name="row" tag="div" class="x-rows">
       <div v-for="c in creds.items" :key="c.agentId" class="x-row" :data-focus="c.agentId">
         <button class="x-row-main x-tap" :aria-label="`View ${c.fullName}'s application`" @click="viewing = c.agentId">

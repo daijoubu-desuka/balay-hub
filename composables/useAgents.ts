@@ -12,7 +12,7 @@ export function useAgents() {
         name: agent.name,
         slug: agent.slug || agentSlug(agent.name),
         id,
-        cred: undefined,
+        photoUrl: agent.photoUrl,
         accountId: id,
         verified: agent.prcVerified,
         status: agent.prcVerified ? 'Verified' : 'Not verified',

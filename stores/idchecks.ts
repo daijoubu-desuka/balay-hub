@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import type { BuyerForm } from '~/composables/useValidators'
-import { apiRequest, ApiError } from '~/utils/api'
+import { apiRequest, apiRequestAllPages, ApiError } from '~/utils/api'
 
 export type IdStatus = 'Pending review' | 'Verified' | 'Rejected'
 export interface IdCheck {
@@ -72,7 +72,7 @@ export const useIdCheckStore = defineStore('idchecks', {
       }
     },
     async loadQueue(token: string) {
-      const records = await apiRequest<ApiIdCheck[]>('/verification/buyers?limit=50&page=1', { token })
+      const records = await apiRequestAllPages<ApiIdCheck>(page => `/verification/buyers?limit=50&page=${page}`, { token }, 50)
       this.items = records.map(mapCheck)
     },
     async submit(form: BuyerForm, token: string) {

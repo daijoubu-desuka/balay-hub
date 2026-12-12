@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { apiRequest, ApiError } from '~/utils/api'
+import { apiRequest, apiRequestAllPages, ApiError } from '~/utils/api'
 import type { PrcForm } from '~/composables/useValidators'
 
 export type PrcStatus = 'Pending review' | 'Verified' | 'Rejected' | 'Expired'
@@ -110,7 +110,7 @@ export const useCredentialStore = defineStore('credentials', {
       }
     },
     async loadQueue(token: string) {
-      const records = await apiRequest<ApiCredential[]>('/verification/agents?limit=50&page=1', { token })
+      const records = await apiRequestAllPages<ApiCredential>(page => `/verification/agents?limit=50&page=${page}`, { token }, 50)
       this.items = records.map(mapCredential)
     },
     async submit(form: PrcForm, token: string) {

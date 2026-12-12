@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { apiRequest } from '~/utils/api'
+import { apiRequest, apiRequestAllPages } from '~/utils/api'
 
 export type RequestStatus = 'New' | 'Contacted' | 'Tour Scheduled' | 'Resolved'
 export type RequestQueueStatus = 'New' | 'Unassigned' | 'Assigned' | 'In Progress' | 'Resolved'
@@ -87,7 +87,7 @@ export const useRequestStore = defineStore('requests', {
       if (!token || import.meta.server || (this.loaded && !force)) return
       this.error = ''
       try {
-        const inquiries = await apiRequest<ApiInquiry[]>('/inquiries?limit=50&page=1', { token })
+        const inquiries = await apiRequestAllPages<ApiInquiry>(page => `/inquiries?limit=50&page=${page}`, { token }, 50)
         this.items = inquiries.map(mapInquiry)
         this.loaded = true
       } catch (error) {

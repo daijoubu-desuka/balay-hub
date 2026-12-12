@@ -88,7 +88,7 @@ async function submit() {
       <Transition name="err"><p v-if="show('message')" class="err" role="alert">{{ show('message') }}</p></Transition>
     </div>
     <button class="btn btn-orange btn-lg" style="width:100%" :disabled="sending || !auth.accessToken || auth.user?.role !== 'client'">
-      <span v-if="sending" class="spinner" /><template v-else>Send request <Icon name="arrow" /></template>
+      <span v-if="sending" class="spinner" /><template v-else>Send inquiry <Icon name="arrow" /></template>
     </button>
     <p v-if="!auth.accessToken || auth.user?.role !== 'client'" class="fine" style="border:0;padding-top:10px">Sign in with a client account to send an inquiry.</p>
     <p v-else class="fine" style="border:0;padding-top:10px">Your request is sent securely to the property team.</p>

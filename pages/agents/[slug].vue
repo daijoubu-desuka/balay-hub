@@ -84,7 +84,7 @@ const hide = (e: Event) => ((e.target as HTMLImageElement).style.visibility = 'h
       <div class="wrap">
         <div class="x-prof-head">
           <div class="x-profile-photo x-prof-face">
-            <img v-if="face(a.id)" :src="face(a.id)" :alt="`Photo of ${a.name}`" />
+            <img v-if="a.photoUrl || face(a.id)" :src="a.photoUrl || face(a.id)" :alt="`Photo of ${a.name}`" />
             <span v-else aria-hidden="true">{{ initials(a.name) }}</span>
           </div>
           <div class="x-prof-id">
@@ -98,7 +98,7 @@ const hide = (e: Event) => ((e.target as HTMLImageElement).style.visibility = 'h
             </div>
           </div>
           <div class="x-prof-actions">
-            <button v-if="a.accountId && (!auth.user || isClient)" class="btn btn-orange" @click="messageAgent(null, a.accountId)"><Icon name="chat" /> Message {{ a.name.split(' ')[0] }}</button>
+            <button v-if="a.accountId && (!auth.user || isClient)" class="btn btn-orange" @click="messageAgent(null, { id: a.id, name: a.name, role: 'agent' })"><Icon name="chat" /> Message {{ a.name.split(' ')[0] }}</button>
             <NuxtLink v-else-if="a.listings.length" :to="`/property/${a.listings[0].id}`" class="btn btn-orange" title="This agent takes requests through their listings"><Icon name="calendar" /> Request a viewing</NuxtLink>
             <a href="#listings" class="btn btn-ghost">See {{ a.listings.length }} listing{{ a.listings.length === 1 ? '' : 's' }}</a>
           </div>
@@ -140,9 +140,6 @@ const hide = (e: Event) => ((e.target as HTMLImageElement).style.visibility = 'h
               <dl class="x-dl" style="margin-top:8px">
                 <div><dt>Status</dt><dd>{{ a.verified ? 'Verified by BahayHub' : a.status }}</dd></div>
                 <div><dt>Type</dt><dd>{{ a.licenseType }}</dd></div>
-                <div v-if="a.cred"><dt>License no.</dt><dd>{{ maskPrc(a.cred.prcLicenseNo) }}</dd></div>
-                <div v-if="a.cred"><dt>Valid until</dt><dd>{{ fmtMonth(a.cred.expiryDate) }}</dd></div>
-                <div v-if="a.cred?.broker"><dt>Supervising broker</dt><dd>{{ a.cred.broker }}</dd></div>
               </dl>
               <p class="x-muted" style="font-size:12px;margin-top:10px">License numbers are partly hidden. Verification is done by a BahayHub admin, not the PRC.</p>
             </section>

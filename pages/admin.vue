@@ -18,6 +18,8 @@ const msgStore = useMessageStore()
 const requestStore = useRequestStore()
 const ownerListingStore = useOwnerListingStore()
 const propertyStore = usePropertyStore()
+const agentDirectoryStore = useAgentDirectoryStore()
+await agentDirectoryStore.load()
 
 // Guard admin workspace
 watch(() => auth.user, u => {
@@ -77,8 +79,8 @@ const overviewKpis = computed(() => [
   { l: 'Closed sales', v: sold.value.length, s: `Average ${pesoShort(sold.value.length ? sold.value.reduce((n, p) => n + p.amount, 0) / sold.value.length : 0)} per sale`, i: 'check', n: true, to: '/admin?tab=analytics' }
 ])
 const attention = computed(() => [
-  { label: 'PRC licenses to review', count: creds.pendingCount, to: '/admin?tab=verification', icon: 'shield', urgent: true },
-  { label: 'Buyer IDs to review', count: idChecks.pendingCount, to: '/admin?tab=verification', icon: 'user', urgent: true },
+  { label: 'PRC licenses to review', count: creds.pendingCredentialsCount, to: '/admin?tab=verification', icon: 'shield', urgent: true },
+  { label: 'Buyer IDs to review', count: idChecks.pendingIdChecksCount, to: '/admin?tab=verification', icon: 'user', urgent: true },
   { label: 'Payments pending', count: pendingPay.value, to: '/admin?tab=payments', icon: 'cash' },
   { label: 'Listings awaiting review', count: reviewCount.value, to: '/admin?tab=listing-review', icon: 'home' },
   { label: 'Open client requests', count: openReqCount.value, to: '/admin?tab=client-reqs', icon: 'list' },
@@ -94,13 +96,14 @@ const queue = computed(() => [
 ])
 
 const badgeOf = (id: string) => id === 'client-reqs' ? openReqCount.value : id === 'listing-review' ? reviewCount.value
-  : id === 'payments' ? pendingPay.value : id === 'verification' ? creds.pendingCount + idChecks.pendingCount : id === 'messages' ? msgStore.unread(auth.user) : 0
+  : id === 'payments' ? pendingPay.value : id === 'verification' ? creds.pendingCredentialsCount + idChecks.pendingIdChecksCount : id === 'messages' ? msgStore.unread(auth.user) : 0
 // --- Admin Reactive State ---
 
 // 1. Registered Agents
 interface RegisteredAgent {
   id: string
   name: string
+  photoUrl?: string | null
   email: string
   phone: string
   license: string
@@ -115,17 +118,19 @@ const agentsList = computed<RegisteredAgent[]>(() => auth.users
   .filter(user => user.role === 'agent')
   .map(user => {
     const credential = creds.of(user.id)
+    const publicProfile = agentDirectoryStore.items.find(agent => String(agent.id) === user.id)
     return {
       id: user.id,
       name: user.name,
+      photoUrl: user.photoUrl || publicProfile?.photoUrl,
       email: user.email,
       phone: user.phone || 'Not provided',
       license: credential ? `${credential.licenseType} ${prcLabel(credential.prcLicenseNo)}` : 'License not submitted',
       specialization: user.title || 'Agent profile not set',
       verified: creds.isVerified(user.id),
-      activeListings: propertyStore.items.filter(property => property.agent.id === user.id && property.status === 'available').length,
-      closedDeals: pay.items.filter(payment => payment.agentId === user.id && payment.status === 'Paid').length,
-      rating: 'Not rated'
+      activeListings: publicProfile?.activeListings ?? propertyStore.items.filter(property => property.agent.id === user.id && property.status === 'available').length,
+      closedDeals: publicProfile?.closedDeals ?? pay.items.filter(payment => payment.agentId === user.id && payment.status === 'Paid').length,
+      rating: publicProfile?.reviewCount ? `${publicProfile.rating.toFixed(1)} (${publicProfile.reviewCount})` : 'Not rated'
     }
   }))
 
@@ -321,7 +326,7 @@ interface AdminOffer {
   agent: string
   askingPrice: string
   offeredAmount: string
-  status: 'Pending Review' | 'Accepted' | 'Countered' | 'Declined'
+  status: 'Pending Review' | 'Accepted' | 'Countered' | 'Declined' | 'Withdrawn'
 }
 
 const adminOffers = computed<AdminOffer[]>(() => offerStore.items.map(offer => ({
@@ -765,10 +770,16 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
           </form>
         </div>
 
+        <p v-if="auth.usersError" class="err" role="alert">{{ auth.usersError }}</p>
+        <p v-else-if="!auth.usersLoaded" class="x-muted" aria-live="polite">Loading registered agents…</p>
+        <p v-else-if="!agentsList.length" class="x-empty">No agent accounts have been registered yet.</p>
         <div class="ws-grid2">
           <div v-for="a in agentsList" :key="a.id" class="ws-card ws-agent-item-card">
             <div class="ws-agent-header">
-              <div class="avatar" style="width:48px;height:48px;font-size:18px">{{ a.name.split(' ').map(n => n[0]).join('') }}</div>
+              <div class="avatar" style="width:48px;height:48px;font-size:18px">
+                <img v-if="a.photoUrl" :src="a.photoUrl" :alt="`Photo of ${a.name}`" style="width:100%;height:100%;object-fit:cover;border-radius:50%" />
+                <template v-else>{{ a.name.split(' ').map(n => n[0]).join('') }}</template>
+              </div>
               <div style="flex:1">
                 <div style="display:flex;align-items:center;gap:8px">
                   <h3 style="font-size:16px;font-weight:700;color:var(--ink)">{{ a.name }}</h3>
@@ -997,7 +1008,7 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
               </div>
               <div style="text-align:right">
                 <div style="font-size:16px;font-weight:800;color:var(--navy);font-family:var(--font-head)">{{ o.offeredAmount }}</div>
-                <span :class="['ws-badge', o.status === 'Accepted' ? 'ws-badge-green' : o.status === 'Countered' ? 'ws-badge-blue' : 'ws-badge-orange']" style="margin-top:4px">
+                <span :class="['ws-badge', o.status === 'Accepted' ? 'ws-badge-green' : o.status === 'Countered' ? 'ws-badge-blue' : o.status === 'Withdrawn' ? 'ws-badge-outline' : 'ws-badge-orange']" style="margin-top:4px">
                   {{ o.status }}
                 </span>
               </div>

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { canMessage, MAX_MSG, type Person, type Thread } from '~/stores/messages'
+import { canMessage, MAX_MSG, type Msg, type Person, type Thread } from '~/stores/messages'
 
 const auth = useAuthStore()
 const msgs = useMessageStore()
+const creds = useCredentialStore()
 const ui = useUiStore()
 const route = useRoute()
 const router = useRouter()
@@ -35,12 +36,12 @@ let polling = false
 
 // messages with day separators
 const items = computed(() => {
-  const out: ({ sep: string; id: string } | (Thread['messages'][number] & { sep?: undefined }))[] = []
+  const out: ({ type: 'day'; label: string; id: string } | { type: 'message'; id: string; message: Msg })[] = []
   let d = ''
   for (const m of active.value?.messages ?? []) {
     const k = day(m.at)
-    if (k !== d) { d = k; out.push({ sep: k, id: 'd-' + k }) }
-    out.push(m)
+    if (k !== d) { d = k; out.push({ type: 'day', label: k, id: 'd-' + k }) }
+    out.push({ type: 'message', id: m.id, message: m })
   }
   return out
 })
@@ -167,11 +168,11 @@ watch(() => route.query.t, t => { if (t && t !== activeId.value) open(String(t))
           <NuxtLink v-if="active.propertyId" :to="`/property/${active.propertyId}`" class="x-propchip"><Icon name="home" /> {{ active.propertyTitle }} <span>View listing →</span></NuxtLink>
           <div ref="log" class="x-log" role="log" aria-live="polite" aria-label="Conversation">
             <TransitionGroup name="bubble">
-              <template v-for="m in items" :key="m.id">
-                <p v-if="m.sep" :key="m.id" class="x-day">{{ m.sep }}</p>
-                <div v-else :key="m.id" class="x-bubble" :class="m.from === me!.id ? 'mine' : 'theirs'">
-                  <p>{{ m.text }}</p>
-                  <small>{{ time(m.at) }}<template v-if="m.from === me!.id"> · <span aria-hidden="true">{{ m.read ? '✓✓' : '✓' }}</span><span class="sr-only">{{ m.read ? 'Read' : 'Sent' }}</span></template></small>
+              <template v-for="row in items" :key="row.id">
+                <p v-if="row.type === 'day'" class="x-day">{{ row.label }}</p>
+                <div v-else class="x-bubble" :class="row.message.from === me!.id ? 'mine' : 'theirs'">
+                  <p>{{ row.message.text }}</p>
+                  <small>{{ time(row.message.at) }}<template v-if="row.message.from === me!.id"> · <span aria-hidden="true">{{ row.message.read ? '✓✓' : '✓' }}</span><span class="sr-only">{{ row.message.read ? 'Read' : 'Sent' }}</span></template></small>
                 </div>
               </template>
             </TransitionGroup>

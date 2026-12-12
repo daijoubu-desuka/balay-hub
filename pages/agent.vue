@@ -2,6 +2,7 @@
 import type { Role } from '~/stores/auth'
 import type { ClientRequest, RequestStatus } from '~/stores/requests'
 import type { ClientOffer } from '~/stores/offers'
+import type { WorkspaceTab } from '~/utils/workspace-navigation'
 
 definePageMeta({ middleware: 'auth', ssr: false })
 useHead({ title: 'Agent Workspace | BahayHub Butuan' })
@@ -15,6 +16,8 @@ const creds = useCredentialStore()
 const msgStore = useMessageStore()
 const requestStore = useRequestStore()
 const offerStore = useOfferStore()
+const agentDirectory = useAgentDirectoryStore()
+await agentDirectory.load()
 
 // Guard agent workspace
 watch(() => auth.user, u => {
@@ -22,7 +25,7 @@ watch(() => auth.user, u => {
   if (!u) router.replace('/login?role=agent')
 }, { immediate: true })
 
-const baseTabs = [
+const baseTabs: WorkspaceTab[] = [
   { id: 'overview',     label: 'Overview' },
   { id: 'requests',     label: 'Assigned requests' },
   { id: 'appointments', label: 'Appointments' },
@@ -35,16 +38,23 @@ const baseTabs = [
   { id: 'offers',       label: 'Offers' },
   { id: 'profile',      label: 'Profile' },
 ]
+const isPendingAgent = computed(() => auth.user?.status === 'pending')
 const pendingDeals = computed(() => pay.items.filter(p => p.agent === auth.user?.name && p.status === 'Pending').length)
 const unreadMsgs = computed(() => msgStore.unread(auth.user))
-const tabs = computed(() => baseTabs.map(t => t.id === 'requests'
+const tabs = computed(() => (isPendingAgent.value ? baseTabs.filter(t => t.id === 'verification') : baseTabs).map(t => t.id === 'requests'
   ? { ...t, badge: requestStore.forAgent(auth.user?.id ?? '').filter(r => r.status === 'New').length }
   : t.id === 'deals' ? { ...t, badge: pendingDeals.value } : t.id === 'messages' ? { ...t, badge: unreadMsgs.value } : t))
 const statFor = ref<{ l: AgentListing; kind: 'views' | 'inquiries' } | null>(null)
-const activeTab = ref(baseTabs.some(t => t.id === route.query.tab) ? String(route.query.tab) : 'overview')
+const activeTab = ref(isPendingAgent.value
+  ? 'verification'
+  : baseTabs.some(t => t.id === route.query.tab) ? String(route.query.tab) : 'overview')
+watch(isPendingAgent, pending => {
+  if (pending) activeTab.value = 'verification'
+}, { immediate: true })
 // notification links (/agent?tab=...) switch tabs even when this page is already open
 watch(() => route.query.tab, t => {
-  if (!baseTabs.some(x => x.id === t) || activeTab.value === t) return
+  if (!tabs.value.some(x => x.id === t)) return
+  if (activeTab.value === t) return
   activeTab.value = String(t)
   if (!route.query.focus) window.scrollTo({ top: 0, behavior: 'smooth' }) // a focused row scrolls itself into view
 })
@@ -64,7 +74,9 @@ const HERO: Record<string, [string, string]> = {
   messages: ['Messages', 'Talk with clients and admins. Conversations stay in this browser.']
 }
 const heroTitle = computed(() => HERO[activeTab.value]?.[0] ?? `${greeting}, ${firstName.value}.`)
-const heroSub = computed(() => HERO[activeTab.value]?.[1] ?? 'Manage assigned client inquiries, property listings, viewing schedules, and client offers in one place.')
+const heroSub = computed(() => isPendingAgent.value
+  ? 'Your agent account is awaiting admin approval. Check your license application status here.'
+  : HERO[activeTab.value]?.[1] ?? 'Manage assigned client inquiries, property listings, viewing schedules, and client offers in one place.')
 const verified = computed(() => !!auth.user && creds.isVerified(auth.user.id))
 // ---- Overview summary
 const myPays = computed(() => pay.items.filter(p => p.agent === auth.user?.name))
@@ -78,6 +90,7 @@ const overviewKpis = computed(() => [
 ])
 const recentDeals = computed(() => [...myPays.value].sort((x, y) => y.date.localeCompare(x.date)).slice(0, 4))
 const myCred = computed(() => (auth.user ? creds.of(auth.user.id) : undefined))
+const publicAgentProfile = computed(() => agentDirectory.items.find(agent => String(agent.id) === auth.user?.id))
 const attention = computed(() => [
   { label: 'New client requests', count: requests.value.filter(r => r.status === 'New').length, to: '/agent?tab=requests', icon: 'list', urgent: true },
   { label: 'Unread messages', count: unreadMsgs.value, to: '/agent?tab=messages', icon: 'chat', urgent: true },
@@ -293,30 +306,6 @@ async function counterClientOffer(offer: ClientOffer) {
 }
 
 // 6. Agent Profile
-const profileData = reactive({
-  name: computed(() => auth.user?.name || 'Authorized Agent'),
-  email: computed(() => auth.user?.email || 'daniel@bahayhub.test'),
-  phone: '+63 917 889 4410',
-  prcLicense: computed(() => {
-    const licenses: Record<string, string> = {
-      'Daniel Bantillo': 'PRC REB #0025561',
-      'John Mark Lugsanay': 'PRC REB #0033964',
-      'Ace Nathaniel Magbanua': 'PRC REB #0032518'
-    }
-    return licenses[auth.user?.name || ''] || 'PRC license pending'
-  }),
-  dhsudReg: 'DHSUD-CAR-B-04/22-019',
-  brokerage: 'BahayHub Butuan Realty & Partners',
-  office: 'Km 3, J.C. Aquino Avenue, Butuan City',
-  experience: '8 Years Active in Butuan Real Estate',
-  specialization: 'Residential Sales, Condominium Turnovers & Commercial Leasing',
-  areas: 'Libertad, Villa Kananga, Doongan, Ampayon, Bancasi'
-})
-
-function saveProfile() {
-  ui.toast('Agent profile credentials saved successfully.', 'success')
-}
-
 </script>
 
 <template>
@@ -338,14 +327,14 @@ function saveProfile() {
           </Transition>
           <div class="ws-notice">
             <span class="ws-notice-dot" />
-            <span><b>Real-time local state:</b> All actions, appointments, and client records update reactively in your workspace.</span>
+            <span><b>Connected workspace:</b> Listings, inquiries, appointments, deals, and verification are loaded from BahayHub.</span>
           </div>
         </div>
         <div class="ws-hero-card">
           <div class="ws-hero-identity">
             <p class="ws-signed-label">Authorized Real Estate Agent</p>
             <p class="ws-signed-email">{{ auth.user.email }}</p>
-            <p class="ws-signed-note">{{ profileData.prcLicense }}</p>
+            <p class="ws-signed-note">{{ myCred ? `${myCred.licenseType} · ${prcLabel(myCred.prcLicenseNo)}` : 'PRC license not submitted' }}</p>
           </div>
           <div class="ws-hero-actions">
             <VerifiedBadge v-if="verified" />
@@ -515,14 +504,11 @@ function saveProfile() {
                 <Icon name="plus" /> Post New Listing Draft
               </button>
               <button class="ws-action-btn" @click="activeTab = 'messages'">
-                <Icon name="chat" /> Reply to Maria Santos
+                <Icon name="chat" /> Open messages
               </button>
               <button class="ws-action-btn" @click="activeTab = 'offers'">
                 <Icon name="cash" /> Review Purchase Offers ({{ offers.length }})
               </button>
-            </div>
-            <div style="margin-top:16px;padding:12px;background:var(--bg);border-radius:12px;font-size:12.5px">
-              <b>Butuan Market Tip:</b> Properties in Libertad and Villa Kananga are currently receiving the highest inquiry volume this quarter.
             </div>
           </div>
         </div>
@@ -548,6 +534,7 @@ function saveProfile() {
           </div>
         </div>
 
+        <p v-if="requestStore.error" class="err" role="alert">{{ requestStore.error }}</p>
         <div class="ws-cards-stack">
           <div v-for="r in filteredRequests" :key="r.id" class="ws-card ws-req-detail-card">
             <div class="ws-req-top">
@@ -564,6 +551,7 @@ function saveProfile() {
                 <span><Icon name="mail" /> {{ r.email }}</span>
                 <small style="color:var(--muted)">Received: {{ r.date }}</small>
               </div>
+              <p v-if="!requestStore.error && !filteredRequests.length" class="x-empty">No client requests are currently assigned to you.</p>
             </div>
 
             <div class="ws-req-notes">
@@ -597,6 +585,7 @@ function saveProfile() {
           <p class="ws-section-sub">Clients can request a viewing from each property page.</p>
         </div>
 
+        <p v-if="propertyStore.appointmentsError" class="err" role="alert">{{ propertyStore.appointmentsError }}</p>
         <div class="ws-cards-stack">
           <div v-for="a in appointments" :key="a.id" class="ws-card ws-appt-card">
             <div class="ws-appt-card-left">
@@ -613,6 +602,7 @@ function saveProfile() {
                 <p style="font-size:12.5px;color:var(--muted)">{{ a.location }} · {{ a.time }} · {{ a.type }}</p>
                 <p style="font-size:12.5px;color:var(--muted)"><Icon name="phone" /> {{ a.phone }}</p>
               </div>
+              <p v-if="!propertyStore.appointmentsError && !appointments.length" class="x-empty">No appointments are scheduled for your listings.</p>
             </div>
             <div class="ws-appt-card-right">
               <button v-if="a.status !== 'Confirmed'" class="btn btn-navy btn-sm" @click="updateApptStatus(a, 'Confirmed')">Confirm</button>
@@ -643,6 +633,7 @@ function saveProfile() {
         </div>
 
         <p v-if="!verified" id="lock-note" class="x-lock" role="note">{{ lockMsg }} <button class="ws-link-btn" @click="activeTab = 'verification'">Go to Verification →</button></p>
+        <p v-if="propertyStore.listingsError" class="err" role="alert">{{ propertyStore.listingsError }}</p>
         <!-- Add Listing Modal / Box -->
         <div v-if="showAddListingModal" class="ws-card ws-form-card" style="margin-bottom:20px">
           <div class="ws-card-header">
@@ -717,6 +708,7 @@ function saveProfile() {
               <div class="ws-listing-price-tag">
                 {{ l.price }}
               </div>
+              <p v-if="!propertyStore.listingsError && !myListings.length" class="x-empty">You do not have any listings yet. Create a draft after your license is verified.</p>
             </div>
 
             <div class="ws-listing-specs">
@@ -751,6 +743,7 @@ function saveProfile() {
           </div>
         </div>
 
+        <p v-if="offerStore.error" class="err" role="alert">{{ offerStore.error }}</p>
         <div class="ws-cards-stack">
           <div v-for="o in clientOffers" :key="o.id" class="ws-card ws-offer-card">
             <div class="ws-offer-top">
@@ -768,6 +761,7 @@ function saveProfile() {
                 <div class="ws-offer-amt">{{ peso(o.offeredAmount) }}{{ o.listing === 'rent' ? '/ mo' : '' }}</div>
                 <span style="font-size:11.5px;color:var(--muted)">Asking: {{ peso(o.askingPrice) }}{{ o.listing === 'rent' ? '/ mo' : '' }}</span>
               </div>
+              <p v-if="!offerStore.error && !clientOffers.length" class="x-empty">There are no offers on your listings yet.</p>
             </div>
             <div class="ws-offer-details-box">
               <div v-if="o.message" class="ws-offer-term"><span>Client note:</span><b>{{ o.message }}</b></div>
@@ -799,62 +793,33 @@ function saveProfile() {
         <div class="ws-grid2 ws-grid2-wide">
           <div class="ws-card">
             <h3 class="ws-card-title" style="margin-bottom:16px">License &amp; Contact Details</h3>
-            <form class="ws-form-grid" @submit.prevent="saveProfile">
-              <div class="form-row">
-                <label>Full Agent Name</label>
-                <input v-model="profileData.name" class="input" />
-              </div>
-              <div class="form-row">
-                <label>Email Address</label>
-                <input v-model="profileData.email" class="input" readonly style="background:var(--bg)" />
-              </div>
-              <div class="form-row">
-                <label>Direct Phone Number</label>
-                <input v-model="profileData.phone" class="input" />
-              </div>
-              <div class="form-row">
-                <label>PRC Real Estate License Number</label>
-                <input v-model="profileData.prcLicense" class="input" />
-              </div>
-              <div class="form-row">
-                <label>DHSUD / HLURB Registration</label>
-                <input v-model="profileData.dhsudReg" class="input" />
-              </div>
-              <div class="form-row">
-                <label>Brokerage Agency</label>
-                <input v-model="profileData.brokerage" class="input" />
-              </div>
-              <div class="form-row" style="grid-column:1/-1">
-                <label>Office Address</label>
-                <input v-model="profileData.office" class="input" />
-              </div>
-              <div class="form-row" style="grid-column:1/-1">
-                <label>Coverage Barangays in Butuan</label>
-                <input v-model="profileData.areas" class="input" />
-              </div>
-              <div style="grid-column:1/-1;margin-top:10px">
-                <button type="submit" class="btn btn-navy btn-sm" style="height:42px;padding:0 24px">
-                  Save Changes
-                </button>
-              </div>
-            </form>
+            <p v-if="!auth.user" class="err" role="alert">Your agent account could not be loaded.</p>
+            <dl v-else class="x-dl">
+              <div><dt>Name</dt><dd>{{ auth.user.name }}</dd></div>
+              <div><dt>Email</dt><dd>{{ auth.user.email }}</dd></div>
+              <div><dt>Phone</dt><dd>{{ auth.user.phone || 'Not provided' }}</dd></div>
+              <div><dt>Profile title</dt><dd>{{ auth.user.title || 'Not set' }}</dd></div>
+              <div><dt>About</dt><dd>{{ auth.user.about || 'Not set' }}</dd></div>
+            </dl>
+            <p class="ws-card-sub" style="margin-top:12px">Edit your contact details and profile description in the profile editor above.</p>
           </div>
 
           <div class="ws-card">
             <h3 class="ws-card-title">Verification Status</h3>
-            <div style="margin:16px 0;padding:16px;background:var(--ok-bg);border-radius:14px;color:var(--ok);display:flex;align-items:flex-start;gap:12px">
+            <div style="margin:16px 0;padding:16px;background:var(--bg);border-radius:14px;display:flex;align-items:flex-start;gap:12px">
               <Icon name="shield" style="font-size:22px;color:var(--orange)" />
               <div>
-                <b>PRC Verified Agent</b>
-                <p style="font-size:12.5px;margin-top:2px;color:var(--ok)">Your license is verified on the Butuan City real estate roster.</p>
+                <b>{{ myCred?.status || 'Not submitted' }}</b>
+                <p v-if="myCred" style="font-size:12.5px;margin-top:2px;color:var(--muted)">{{ myCred.licenseType }} · expires {{ fmtMonth(myCred.expiryDate) }}</p>
+                <p v-else style="font-size:12.5px;margin-top:2px;color:var(--muted)">Submit your license details in the Verification tab.</p>
               </div>
             </div>
 
             <div class="ws-coverage-stats">
               <div class="ws-coverage-row"><span>Active Inquiries</span><b>{{ requests.length }}</b></div>
               <div class="ws-coverage-row"><span>Active Listings</span><b>{{ myListings.length }}</b></div>
-              <div class="ws-coverage-row"><span>Total Closed Offers</span><b>8</b></div>
-              <div class="ws-coverage-row"><span>Client Satisfaction</span><b>4.9 / 5.0</b></div>
+              <div class="ws-coverage-row"><span>Paid deals</span><b>{{ myPays.filter(payment => payment.status === 'Paid').length }}</b></div>
+              <div class="ws-coverage-row"><span>Client rating</span><b>{{ publicAgentProfile?.reviewCount ? `${publicAgentProfile.rating.toFixed(1)} / 5 (${publicAgentProfile.reviewCount})` : 'Not rated' }}</b></div>
             </div>
           </div>
         </div>

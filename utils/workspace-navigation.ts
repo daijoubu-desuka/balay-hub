@@ -5,7 +5,8 @@ export interface WorkspaceNavGroup { label: string; tabs: WorkspaceTab[] }
 const groupDefinitions: Record<WorkspaceRole, { label: string; ids: string[] }[]> = {
   agent: [
     { label: 'Workspace', ids: ['overview'] },
-    { label: 'Clients', ids: ['messages', 'appointments', 'offers'] },
+    { label: 'Clients', ids: ['messages', 'requests', 'appointments'] },
+    { label: 'Sales', ids: ['deals', 'offers', 'commission', 'analytics'] },
     { label: 'Listings', ids: ['listings'] },
     { label: 'Account', ids: ['verification', 'profile'] }
   ],
@@ -21,8 +22,12 @@ const groupDefinitions: Record<WorkspaceRole, { label: string; ids: string[] }[]
 export const workspaceTabIcons: Record<string, string> = {
   overview: 'grid',
   messages: 'chat',
+  requests: 'list',
   appointments: 'calendar',
   offers: 'cash',
+  deals: 'cash',
+  commission: 'building',
+  analytics: 'chart',
   listings: 'home',
   verification: 'shield',
   profile: 'user',
@@ -31,8 +36,6 @@ export const workspaceTabIcons: Record<string, string> = {
   'listing-review': 'home',
   'appts-offers': 'calendar',
   payments: 'cash',
-  commission: 'building',
-  analytics: 'chart',
   activity: 'clock'
 }
 

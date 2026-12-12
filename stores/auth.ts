@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { apiRequest, ApiError } from '~/utils/api'
+import { apiRequest, apiRequestAllPages, ApiError } from '~/utils/api'
 
 export type Role = 'client' | 'agent' | 'admin'
 export interface User {
@@ -21,7 +21,7 @@ interface ApiUser {
   firstName?: string
   lastName?: string
   email: string
-  role: Role
+  role: Role | { id: number; name: Role; description?: string | null }
   phone?: string | null
   status?: string
   prcVerified?: boolean
@@ -57,6 +57,7 @@ const SESSION_KEY = 'bahayhub_api_session'
 const toUser = (user: ApiUser): User => ({
   ...user,
   id: String(user.id),
+  role: typeof user.role === 'string' ? user.role : user.role.name,
   name: user.name || [user.firstName, user.lastName].filter(Boolean).join(' ')
 })
 
@@ -64,6 +65,8 @@ export const useAuthStore = defineStore('auth', {
   state: () => ({
     user: null as User | null,
     users: [] as User[],
+    usersLoaded: false,
+    usersError: '',
     accessToken: '',
     refreshToken: '',
     authError: '',
@@ -99,6 +102,7 @@ export const useAuthStore = defineStore('auth', {
         } catch (error) {
           if (!(error instanceof ApiError) || error.status !== 401) throw error
           await this.refreshSession()
+          await this.loadRoleData()
         }
       } catch (error) {
         this.authError = error instanceof Error ? error.message : 'Your session could not be restored.'
@@ -111,7 +115,6 @@ export const useAuthStore = defineStore('auth', {
         body: this.refreshToken ? { refreshToken: this.refreshToken } : {}
       })
       this.setSession(result)
-      await this.loadRoleData()
     },
     async login(email: string, password: string, role: Role) {
       await this.hydrate()
@@ -172,8 +175,16 @@ export const useAuthStore = defineStore('auth', {
     },
     async loadUsers() {
       if (this.user?.role !== 'admin' || !this.accessToken || import.meta.server) return
-      const users = await apiRequest<ApiDirectoryUser[]>('/users?limit=50&page=1', { token: this.accessToken })
-      this.users = users.map(user => toUser(user))
+      this.usersLoaded = false
+      this.usersError = ''
+      try {
+        const users = await apiRequestAllPages<ApiDirectoryUser>(page => `/users?role=agent&limit=50&page=${page}`, { token: this.accessToken }, 50)
+        this.users = users.map(user => toUser(user))
+        this.usersLoaded = true
+      } catch (error) {
+        this.usersError = error instanceof Error ? error.message : 'The agent directory could not be loaded.'
+        throw error
+      }
     },
     async createAgent(data: { firstName: string; lastName: string; email: string; password: string; phone?: string }) {
       if (this.user?.role !== 'admin' || !this.accessToken) throw new Error('Administrator access is required to create an agent account.')
@@ -192,6 +203,15 @@ export const useAuthStore = defineStore('auth', {
     },
     async loadRoleData() {
       if (!this.user || !this.accessToken || import.meta.server) return
+      if (this.user.role === 'agent' && this.user.status === 'pending') {
+        const credentials = useCredentialStore()
+        try {
+          await credentials.loadMine(this.accessToken)
+        } catch (error) {
+          credentials.error = error instanceof Error ? error.message : 'Your license status could not be loaded.'
+        }
+        return
+      }
       const offers = useOfferStore()
       await offers.load(this.accessToken)
       const requests = useRequestStore()
@@ -222,7 +242,7 @@ export const useAuthStore = defineStore('auth', {
         try {
           await properties.loadAppointments(this.accessToken)
         } catch (error) {
-          properties.error = error instanceof Error ? error.message : 'Your appointments could not be loaded.'
+          properties.appointmentsError = error instanceof Error ? error.message : 'Your appointments could not be loaded.'
         }
       } else if (this.user.role === 'agent') {
         const credentials = useCredentialStore()
@@ -234,12 +254,16 @@ export const useAuthStore = defineStore('auth', {
         } catch (error) {
           credentials.error = error instanceof Error ? error.message : 'Your license status could not be loaded.'
         }
+        await properties.loadMine(this.accessToken)
         try {
-          await properties.loadMine(this.accessToken)
           await properties.loadAppointments(this.accessToken)
+        } catch (error) {
+          properties.error = error instanceof Error ? error.message : 'Your appointments could not be loaded.'
+        }
+        try {
           await properties.loadPropertyTypes(this.accessToken)
         } catch (error) {
-          properties.listingsError = error instanceof Error ? error.message : 'Your listings and appointments could not be loaded.'
+          properties.listingsError = error instanceof Error ? error.message : 'Property types could not be loaded.'
         }
         try {
           await payments.load(this.accessToken)
@@ -275,7 +299,7 @@ export const useAuthStore = defineStore('auth', {
         try {
           await properties.loadAppointments(this.accessToken)
         } catch (error) {
-          properties.error = error instanceof Error ? error.message : 'Appointments could not be loaded.'
+          properties.appointmentsError = error instanceof Error ? error.message : 'Appointments could not be loaded.'
         }
         try {
           await payments.load(this.accessToken)
@@ -289,8 +313,13 @@ export const useAuthStore = defineStore('auth', {
       this.accessToken = ''
       this.refreshToken = ''
       this.users = []
+      this.usersLoaded = false
+      this.usersError = ''
       const properties = usePropertyStore()
       properties.saved = []
+      properties.favorites = []
+      properties.favoritesError = ''
+      properties.appointmentsError = ''
       properties.appointments = []
       properties.myListings = []
       properties.reviewQueue = []

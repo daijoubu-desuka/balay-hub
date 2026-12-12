@@ -18,7 +18,13 @@ export interface ApiRequestOptions {
   body?: unknown
 }
 
-export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+let refreshInFlight: Promise<void> | null = null
+
+export async function apiRequest<T>(
+  path: string,
+  options: ApiRequestOptions = {},
+  retryUnauthorized = true
+): Promise<T> {
   const config = useRuntimeConfig()
   const base = String(config.public.apiBase).replace(/\/$/, '')
   const headers: Record<string, string> = {}
@@ -38,6 +44,26 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     body,
     credentials: 'include'
   })
+
+  if (response.status === 401 && retryUnauthorized && options.token && path !== '/auth/refresh') {
+    const auth = useAuthStore()
+    if (auth.accessToken === options.token && auth.refreshToken) {
+      if (!refreshInFlight) {
+        refreshInFlight = auth.refreshSession()
+      }
+      try {
+        await refreshInFlight
+      } catch (error) {
+        auth.clearSession()
+        throw error
+      } finally {
+        refreshInFlight = null
+      }
+      if (auth.accessToken && auth.accessToken !== options.token) {
+        return apiRequest<T>(path, { ...options, token: auth.accessToken }, false)
+      }
+    }
+  }
 
   if (response.status === 204) return undefined as T
 
@@ -74,4 +100,26 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   }
 
   return payload as T
+}
+
+export async function apiRequestAllPages<T>(
+  pathForPage: (page: number) => string,
+  options: ApiRequestOptions = {},
+  pageSize = 50
+): Promise<T[]> {
+  if (!Number.isInteger(pageSize) || pageSize < 1) {
+    throw new Error('The API page size must be a positive integer.')
+  }
+
+  const items: T[] = []
+  for (let page = 1; page <= 1000; page++) {
+    const batch = await apiRequest<T[]>(pathForPage(page), options)
+    if (!Array.isArray(batch)) {
+      throw new ApiError('The API returned an invalid paginated response.', 200)
+    }
+    items.push(...batch)
+    if (batch.length < pageSize) return items
+  }
+
+  throw new ApiError('The API pagination exceeded the supported page limit.', 200)
 }

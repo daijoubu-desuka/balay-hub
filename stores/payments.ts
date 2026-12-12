@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { apiRequest } from '~/utils/api'
+import { apiRequest, apiRequestAllPages } from '~/utils/api'
 
 export type PayStatus = 'Pending' | 'Paid' | 'Refunded'
 export interface Payment {
@@ -72,7 +72,7 @@ export const usePaymentStore = defineStore('payments', {
       if (!token || import.meta.server || (this.loaded && !force)) return
       this.error = ''
       try {
-        const records = await apiRequest<ApiPaymentRecord[]>('/payment-records?limit=100&page=1', { token })
+        const records = await apiRequestAllPages<ApiPaymentRecord>(page => `/payment-records?limit=100&page=${page}`, { token }, 100)
         this.items = records.map(mapPayment)
         this.loaded = true
       } catch (error) {

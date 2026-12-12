@@ -37,7 +37,7 @@ async function toggle() {
     return
   }
   try {
-    const saved = await store.toggleSaved(p.item.id)
+    const saved = await store.toggleSaved(p.item.id, p.item)
     pop.value = true
     setTimeout(() => (pop.value = false), 400)
     ui.toast(saved ? 'Saved to your homes.' : 'Removed from saved homes.', saved ? 'success' : 'info')

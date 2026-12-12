@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { apiRequest } from '~/utils/api'
+import { apiRequest, apiRequestAllPages } from '~/utils/api'
 
 export type OfferStatus = 'Pending' | 'Countered' | 'Accepted' | 'Declined' | 'Withdrawn'
 
@@ -73,7 +73,7 @@ export const useOfferStore = defineStore('offers', {
       if (!token || this.loaded || import.meta.server) return
       this.error = ''
       try {
-        const offers = await apiRequest<ApiOffer[]>('/offers?limit=50&page=1', { token })
+        const offers = await apiRequestAllPages<ApiOffer>(page => `/offers?limit=50&page=${page}`, { token }, 50)
         this.items = offers.map(mapOffer)
         this.loaded = true
       } catch (error) {

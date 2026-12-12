@@ -11,7 +11,7 @@ const creds = useCredentialStore()
 const ids = useIdCheckStore()
 const ui = useUiStore()
 
-const form = reactive({ name: '', email: '', password: '', confirm: '', phone: '', role: (route.query.role === 'agent' ? 'agent' : 'client') as Role, terms: false })
+const form = reactive({ name: '', email: '', password: '', confirm: '', phone: '', role: (route.query.role === 'agent' ? 'agent' : 'client') as Exclude<Role, 'admin'>, terms: false })
 const prc = reactive(newPrcForm())
 const buyer = reactive(newBuyerForm())
 const touched = reactive<Record<string, boolean>>({})
@@ -22,7 +22,7 @@ const serverError = ref('')
 const success = ref(false)
 const registrationInProgress = ref(false)
 const createdName = ref('')
-const createdRole = ref<Role>('client')
+const createdRole = ref<Exclude<Role, 'admin'>>('client')
 const verificationSubmitted = ref(false)
 const verificationError = ref('')
 
@@ -79,8 +79,9 @@ async function next() {
   if (Object.keys(stepErrors.value).length) { ui.toast('Please fix the highlighted fields.', 'error'); return }
   if (!last.value) { step.value++; return }
   loading.value = true
-  const verification = isAgent.value
-    ? {
+  const verification: Record<string, string | number | boolean> = {}
+  if (isAgent.value) {
+    Object.assign(verification, {
         prcLicenseNo: prc.no,
         licenseType: prc.type,
         expiryDate: prc.expiry,
@@ -89,12 +90,14 @@ async function next() {
         ...(prc.type === 'Salesperson' ? { supervisingBroker: prc.broker.trim() } : {}),
         tin: prc.tin.replace(/[-\s]/g, ''),
         licenseConsent: prc.consent
-      }
-    : {
+    })
+  } else {
+    Object.assign(verification, {
         idType: buyer.idType,
         idNumber: buyer.idNumber.replace(/[\s-]/g, ''),
         idConsent: true
-      }
+    })
+  }
   const phone = isAgent.value ? form.phone.replace(/[\s-]/g, '') : buyer.phone.replace(/[\s-]/g, '')
   registrationInProgress.value = true
   const res = await auth.signup({

@@ -84,7 +84,7 @@ function contactInquiryAgent(inquiry: typeof requestStore.items[number]) {
     ui.toast('The assigned agent is not available for messaging yet.', 'error')
     return
   }
-  void messageAgent({ id: inquiry.propertyId, title: inquiry.property }, target)
+  void messageAgent({ id: inquiry.propertyId, title: inquiry.property }, { id: target.id, name: target.name, role: 'agent' })
 }
 function submitOwnerListing() {
   ownerFormTouched.value = true
@@ -240,7 +240,6 @@ function out() { ui.logoutConfirm = true }
                 <b>{{ submission.propertyTitle }}</b>
                 <p style="color:var(--muted);font-size:14px">{{ submission.listingType }} · {{ submission.location }} · Submitted {{ fmt(submission.submittedAt) }}<template v-if="submission.assignedAgent"> · Assigned to {{ submission.assignedAgent }}</template></p>
                 <p v-if="submission.adminNote" style="margin-top:4px">{{ submission.adminNote }}</p>
-                <NuxtLink v-if="submission.publishedProperty" :to="`/property/${submission.publishedProperty.id}`" class="btn btn-ghost btn-sm" style="margin-top:8px">View published listing</NuxtLink>
               </div>
               <span class="x-pill" :class="submission.status === 'Declined' ? 'refunded' : submission.status === 'Approved for agent follow-up' ? 'paid' : 'pending'">{{ submission.status }}</span>
             </div>
@@ -273,7 +272,8 @@ function out() { ui.logoutConfirm = true }
         </section>
         <section id="saved" class="panel" style="scroll-margin-top:90px">
           <h2 style="font-size:20px;margin-bottom:14px">Saved homes ({{ store.savedItems.length }})</h2>
-          <div v-if="store.savedItems.length" class="grid" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">
+          <p v-if="store.favoritesError" class="err" role="alert">{{ store.favoritesError }}</p>
+          <div v-else-if="store.savedItems.length" class="grid" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">
             <PropertyCard v-for="p in store.savedItems" :key="p.id" :item="p" />
           </div>
           <div v-else class="empty" style="box-shadow:none;background:var(--bg)">

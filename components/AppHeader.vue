@@ -19,6 +19,14 @@ const isWorkspaceRole = computed(() => auth.user?.role === 'agent' || auth.user?
 const workspaceRole = computed(() => auth.user?.role === 'agent' || auth.user?.role === 'admin' ? auth.user.role : null)
 const brandTo = computed(() => !authReady.value ? '/' : auth.user?.role === 'agent' ? '/agent' : auth.user?.role === 'admin' ? '/admin' : '/')
 const brandLabel = computed(() => authReady.value && isWorkspaceRole.value ? 'BahayHub workspace' : 'BahayHub home')
+const publicLinkIcons: Record<string, string> = {
+  '/': 'home',
+  '/browse': 'search',
+  '/new-developments': 'building',
+  '/commercial': 'building',
+  '/for-rent': 'home',
+  '/agents': 'user'
+}
 
 const links = [
   { to: '/', label: 'Home' },
@@ -81,9 +89,7 @@ function logout() {
 
       <ClientOnly>
         <nav class="nav" aria-label="Main">
-          <template v-if="!isWorkspaceRole">
-            <NuxtLink v-for="l in links" :key="l.to" :to="l.to">{{ l.label }}</NuxtLink>
-          </template>
+          <NuxtLink v-for="l in links" :key="l.to" :to="l.to">{{ l.label }}</NuxtLink>
         </nav>
       </ClientOnly>
 
@@ -164,6 +170,13 @@ function logout() {
               </section>
             </template>
             <NuxtLink v-else v-for="l in workspaceLinks" :key="l.to" :to="l.to">{{ l.label }}</NuxtLink>
+            <section class="drawer-workspace-group">
+              <p class="drawer-section-title">Explore</p>
+              <NuxtLink v-for="l in links" :key="l.to" class="workspace-nav-link" :to="l.to">
+                <Icon :name="publicLinkIcons[l.to] || 'grid'" />
+                <span>{{ l.label }}</span>
+              </NuxtLink>
+            </section>
           </template>
           <hr style="border:0;border-top:1px solid var(--line);width:100%;margin:8px 0" />
           <template v-if="auth.user">

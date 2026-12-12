@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { apiRequest } from '~/utils/api'
+import { apiRequest, apiRequestAllPages } from '~/utils/api'
 
 export interface Property {
   id: string; title: string; listing: 'sale' | 'rent'; type: string; price: number
@@ -72,7 +72,7 @@ interface ApiProperty {
   badge?: string | null
   location: string
   isFavorite?: boolean
-  agent: { id: number; name: string; initials?: string; prcVerified?: boolean }
+  agent: { id: number | string; name: string; initials?: string; prcVerified?: boolean }
   type: { key: string; name: string }
   amenities: { name: string }[]
   primaryImageUrl?: string | null
@@ -174,6 +174,9 @@ export const usePropertyStore = defineStore('properties', {
     page: 1,
     pageSize: 6,
     saved: [] as string[],
+    favorites: [] as Property[],
+    favoritesError: '',
+    appointmentsError: '',
     appointments: [] as Appointment[]
   }),
   getters: {
@@ -231,17 +234,17 @@ export const usePropertyStore = defineStore('properties', {
       const start = (this.page - 1) * this.pageSize
       return this.filtered.slice(start, start + this.pageSize)
     },
-    savedItems: s => s.items.filter(i => s.saved.includes(i.id))
+    savedItems: s => s.favorites
   },
   actions: {
     async load() {
-      if (this.loaded || this.loading || import.meta.server) return
+      if (this.loaded || this.loading) return
       this.loading = true
       this.error = ''
       try {
-        const data = await apiRequest<ApiProperty[]>('/properties?limit=50&page=1', {
+        const data = await apiRequestAllPages<ApiProperty>(page => `/properties?limit=50&page=${page}`, {
           token: useAuthStore().accessToken || undefined
-        })
+        }, 50)
         this.items = data.map(mapProperty)
         this.loaded = true
       } catch (error) {
@@ -254,7 +257,7 @@ export const usePropertyStore = defineStore('properties', {
       if (!token || import.meta.server) return
       this.listingsError = ''
       try {
-        const data = await apiRequest<ApiProperty[]>('/properties/mine?limit=50&page=1', { token })
+        const data = await apiRequestAllPages<ApiProperty>(page => `/properties/mine?limit=50&page=${page}`, { token }, 50)
         this.myListings = data.map(mapProperty)
       } catch (error) {
         this.listingsError = error instanceof Error ? error.message : 'Your listings could not be loaded.'
@@ -264,7 +267,7 @@ export const usePropertyStore = defineStore('properties', {
       if (!token || import.meta.server) return
       this.reviewQueueError = ''
       try {
-        const data = await apiRequest<ApiProperty[]>('/properties/review-queue?limit=50&page=1&moderationStatus=awaiting_review', { token })
+        const data = await apiRequestAllPages<ApiProperty>(page => `/properties/review-queue?limit=50&page=${page}&moderationStatus=awaiting_review`, { token }, 50)
         this.reviewQueue = data.map(mapProperty)
       } catch (error) {
         this.reviewQueueError = error instanceof Error ? error.message : 'The listing review queue could not be loaded.'
@@ -306,13 +309,37 @@ export const usePropertyStore = defineStore('properties', {
     },
     async loadFavorites(token: string) {
       if (!token || import.meta.server) return
-      const favorites = await apiRequest<Array<{ propertyId: number }>>('/favorites', { token })
-      this.saved = favorites.map(favorite => String(favorite.propertyId))
+      this.favoritesError = ''
+      try {
+        const favorites = await apiRequestAllPages<ApiProperty>(page => `/favorites?limit=50&page=${page}`, { token }, 50)
+        this.favorites = favorites.map(mapProperty)
+        this.saved = this.favorites.map(property => property.id)
+      } catch (error) {
+        this.favoritesError = error instanceof Error ? error.message : 'Saved properties could not be loaded.'
+        throw error
+      }
     },
     async loadAppointments(token: string) {
       if (!token || import.meta.server) return
-      const appointments = await apiRequest<ApiAppointment[]>('/appointments?limit=50&page=1', { token })
-      this.appointments = appointments.map(mapAppointment)
+      this.appointmentsError = ''
+      try {
+        const appointments = await apiRequestAllPages<ApiAppointment>(page => `/appointments?limit=50&page=${page}`, { token }, 50)
+        this.appointments = appointments.map(mapAppointment)
+      } catch (error) {
+        this.appointmentsError = error instanceof Error ? error.message : 'Appointments could not be loaded.'
+        throw error
+      }
+    },
+    async createAppointment(propertyId: string, scheduledAt: string, notes: string, token: string) {
+      const appointment = await apiRequest<ApiAppointment>(`/properties/${encodeURIComponent(propertyId)}/appointments`, {
+        method: 'POST',
+        token,
+        body: { scheduledAt, ...(notes.trim() ? { notes: notes.trim() } : {}) }
+      })
+      const mapped = mapAppointment(appointment)
+      this.appointments.unshift(mapped)
+      this.appointmentsError = ''
+      return mapped
     },
     async updateAppointment(id: number, status: 'confirmed' | 'completed' | 'cancelled', token: string) {
       const appointment = await apiRequest<ApiAppointment>(`/appointments/${id}`, {
@@ -358,17 +385,20 @@ export const usePropertyStore = defineStore('properties', {
       else if (key.startsWith('stage:')) f.stages = f.stages.filter(s => s !== key.slice(6))
       this.page = 1
     },
-    async toggleSaved(id: string) {
+    async toggleSaved(id: string, property?: Property) {
       const auth = useAuthStore()
       if (!auth.accessToken || !/^\d+$/.test(id)) throw new Error('Sign in to save properties.')
       if (this.saved.includes(id)) {
         await apiRequest(`/favorites/${id}`, { method: 'DELETE', token: auth.accessToken })
         this.saved = this.saved.filter(savedId => savedId !== id)
+        this.favorites = this.favorites.filter(savedProperty => savedProperty.id !== id)
         return false
       }
 
       await apiRequest('/favorites', { method: 'POST', token: auth.accessToken, body: { propertyId: Number(id) } })
       this.saved = [...this.saved, id]
+      const savedProperty = property ?? this.items.find(item => item.id === id)
+      if (savedProperty) this.favorites = [...this.favorites.filter(item => item.id !== id), savedProperty]
       return true
     }
   }
