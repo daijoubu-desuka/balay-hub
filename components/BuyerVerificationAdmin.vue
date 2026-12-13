@@ -46,7 +46,7 @@ const cls = (s: string) => (s === 'Verified' ? 'paid' : s === 'Pending review' ?
           <p v-if="c.status === 'Rejected'" class="x-reason">Reason: {{ c.rejectionReason }}</p>
           <div v-if="rejecting === c.userId" class="form-row" style="margin:10px 0 0">
             <label :for="'bj-' + c.userId">Reason for rejecting</label>
-            <input :id="'bj-' + c.userId" v-model="reason" class="input" :aria-invalid="!!err" @keyup.enter="reject(c)" />
+            <input :id="'bj-' + c.userId" v-model="reason" class="input" placeholder="Explain why this verification is being rejected" :aria-invalid="!!err" @keyup.enter="reject(c)" />
             <p v-if="err" class="err" role="alert">{{ err }}</p>
           </div>
         </div>

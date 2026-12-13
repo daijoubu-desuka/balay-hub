@@ -197,21 +197,21 @@ function out() { ui.logoutConfirm = true }
             </div>
             <div class="form-row">
               <label for="owner-price">Asking {{ ownerForm.listingType === 'Rent' ? 'monthly rent' : 'price' }} (PHP)</label>
-              <input id="owner-price" v-model="ownerForm.askingPrice" class="input" type="number" min="1" step="1" :aria-invalid="ownerFormTouched && !!ownerFormErrors.askingPrice" />
+              <input id="owner-price" v-model="ownerForm.askingPrice" class="input" type="number" min="1" step="1" placeholder="Amount in PHP (e.g. 5800000)" :aria-invalid="ownerFormTouched && !!ownerFormErrors.askingPrice" />
               <p v-if="ownerFormTouched && ownerFormErrors.askingPrice" class="err" role="alert">{{ ownerFormErrors.askingPrice }}</p>
             </div>
             <div class="form-row">
               <label for="owner-floor-area">Floor area (sqm)</label>
-              <input id="owner-floor-area" v-model="ownerForm.floorArea" class="input" type="number" min="1" step="0.1" :aria-invalid="ownerFormTouched && !!ownerFormErrors.floorArea" />
+              <input id="owner-floor-area" v-model="ownerForm.floorArea" class="input" type="number" min="1" step="0.1" placeholder="e.g. 120" :aria-invalid="ownerFormTouched && !!ownerFormErrors.floorArea" />
               <p v-if="ownerFormTouched && ownerFormErrors.floorArea" class="err" role="alert">{{ ownerFormErrors.floorArea }}</p>
             </div>
             <div class="form-row">
               <label for="owner-bedrooms">Bedrooms</label>
-              <input id="owner-bedrooms" v-model="ownerForm.bedrooms" class="input" type="number" min="0" max="30" />
+              <input id="owner-bedrooms" v-model="ownerForm.bedrooms" class="input" type="number" min="0" max="30" placeholder="e.g. 3" />
             </div>
             <div class="form-row">
               <label for="owner-bathrooms">Bathrooms</label>
-              <input id="owner-bathrooms" v-model="ownerForm.bathrooms" class="input" type="number" min="0" max="30" />
+              <input id="owner-bathrooms" v-model="ownerForm.bathrooms" class="input" type="number" min="0" max="30" placeholder="e.g. 2" />
             </div>
             <div class="form-row" style="grid-column:1/-1">
               <label for="owner-description">Property details</label>

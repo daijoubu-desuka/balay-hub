@@ -75,7 +75,7 @@ async function toggle() {
       <div class="specs">
         <span v-if="item.type !== 'commercial'" class="spec"><Icon name="bed" />{{ item.beds === 0 ? 'Studio' : item.beds + (item.beds === 1 ? ' Bed' : ' Beds') }}</span>
         <span class="spec"><Icon name="bath" />{{ item.baths }} {{ item.baths === 1 ? 'Bath' : 'Baths' }}</span>
-        <span class="spec"><Icon name="area" />{{ item.sqm }} sqm</span>
+        <span class="spec"><Icon name="area" />{{ formatNumber(item.sqm) }} sqm</span>
         <span v-if="item.features[0]" class="spec"><Icon :name="iconFor(item.features[0])" />{{ item.features[0] }}</span>
       </div>
       <div class="card-foot">

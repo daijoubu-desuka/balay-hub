@@ -175,7 +175,7 @@ const hide = (e: Event) => ((e.target as HTMLImageElement).style.visibility = 'h
               <div class="form-row"><label for="rv-deal">What did you do with {{ a.name.split(' ')[0] }}?</label>
                 <select id="rv-deal" v-model="form.deal" class="input"><option>Viewing only</option><option>Bought a property</option><option>Rented a property</option><option>Leased a commercial space</option></select></div>
               <div class="form-row"><label for="rv-text">Your review</label>
-                <textarea id="rv-text" v-model="form.text" class="input" rows="4" style="height:auto;padding:10px 14px" :aria-invalid="touched && !!errors.text" />
+                <textarea id="rv-text" v-model="form.text" class="input" rows="4" style="height:auto;padding:10px 14px" placeholder="Share your experience working with this agent" :aria-invalid="touched && !!errors.text" />
                 <small class="x-muted">{{ form.text.length }}/500</small>
                 <p v-if="touched && errors.text" class="err" role="alert">{{ errors.text }}</p></div>
               <div style="display:flex;gap:10px"><button class="btn btn-orange">Post review</button><button type="button" class="btn btn-ghost" @click="open = false">Cancel</button></div>

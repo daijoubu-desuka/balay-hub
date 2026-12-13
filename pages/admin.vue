@@ -865,7 +865,7 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
                 </div>
               </div>
               <div class="ws-offer-details-box">
-                <span>{{ submission.bedrooms }} bed · {{ submission.bathrooms }} bath · {{ submission.floorArea }} sqm</span>
+                <span>{{ formatNumber(submission.bedrooms) }} bed · {{ formatNumber(submission.bathrooms) }} bath · {{ formatNumber(submission.floorArea) }} sqm</span>
                 <p>{{ submission.description }}</p>
                 <p v-if="submission.adminNote"><b>Admin note:</b> {{ submission.adminNote }}</p>
               </div>

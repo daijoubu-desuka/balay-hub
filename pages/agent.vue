@@ -685,7 +685,7 @@ async function counterClientOffer(offer: ClientOffer) {
             </div>
             <div class="form-row" style="grid-column:1/-1">
               <label>Description</label>
-              <textarea v-model="newListing.description" class="input" rows="4" maxlength="5000" minlength="20" required />
+              <textarea v-model="newListing.description" class="input" rows="4" maxlength="5000" minlength="20" placeholder="Describe the property's features, condition, and location." required />
             </div>
             <div style="grid-column:1/-1;display:flex;justify-content:flex-end;gap:10px;margin-top:10px">
               <button type="button" class="btn btn-ghost btn-sm" @click="showAddListingModal = false">Cancel</button>

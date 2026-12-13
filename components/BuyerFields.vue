@@ -20,7 +20,7 @@ async function pick(ev: Event) {
     <div class="form-row"><label :for="prefix + 'idt'">ID type</label>
       <select :id="prefix + 'idt'" v-model="form.idType" class="input"><option v-for="t in ID_TYPES" :key="t">{{ t }}</option></select></div>
     <div class="form-row x-span"><label :for="prefix + 'idn'">ID number</label>
-      <input :id="prefix + 'idn'" v-model="form.idNumber" class="input" :aria-invalid="!!e('idNumber')" />
+      <input :id="prefix + 'idn'" v-model="form.idNumber" class="input" placeholder="Enter the number shown on your ID" :aria-invalid="!!e('idNumber')" />
       <p v-if="e('idNumber')" class="err" role="alert">{{ e('idNumber') }}</p></div>
     <div class="form-row x-span"><label :for="prefix + 'idp'">Photo of your ID (front)</label>
       <input :id="prefix + 'idp'" type="file" accept=".jpg,.jpeg,.png,.pdf" class="input x-file" :aria-invalid="!!e('idPhoto')" @change="pick" />

@@ -197,12 +197,12 @@ async function next() {
                   <div class="x-grid2">
                     <div class="form-row">
                       <label for="name">Full name</label>
-                      <input id="name" v-model="form.name" class="input" autocomplete="name" :aria-invalid="touched.s1 && !!accountErrors.name" />
+                      <input id="name" v-model="form.name" class="input" placeholder="e.g. Juan Dela Cruz" autocomplete="name" :aria-invalid="touched.s1 && !!accountErrors.name" />
                       <p v-if="touched.s1 && accountErrors.name" class="err" role="alert">{{ accountErrors.name }}</p>
                     </div>
                     <div class="form-row">
                       <label for="s-email">Email</label>
-                      <input id="s-email" v-model="form.email" type="email" class="input" autocomplete="email" :aria-invalid="touched.s1 && !!accountErrors.email" />
+                      <input id="s-email" v-model="form.email" type="email" class="input" placeholder="name@example.com" autocomplete="email" :aria-invalid="touched.s1 && !!accountErrors.email" />
                       <p v-if="touched.s1 && accountErrors.email" class="err" role="alert">{{ accountErrors.email }}</p>
                     </div>
                     <div v-if="isAgent" class="form-row">
@@ -213,7 +213,7 @@ async function next() {
                     <div class="form-row">
                       <label for="s-pw">Password</label>
                       <div class="pw">
-                        <input id="s-pw" v-model="form.password" :type="showPw ? 'text' : 'password'" class="input" autocomplete="new-password" :aria-invalid="touched.s1 && !!accountErrors.password" />
+                        <input id="s-pw" v-model="form.password" :type="showPw ? 'text' : 'password'" class="input" placeholder="Create a password (at least 8 characters)" autocomplete="new-password" :aria-invalid="touched.s1 && !!accountErrors.password" />
                         <button type="button" class="toggle" :aria-label="showPw ? 'Hide password' : 'Show password'" @click="showPw = !showPw">{{ showPw ? 'HIDE' : 'SHOW' }}</button>
                       </div>
                       <div class="meter" aria-hidden="true"><i v-for="n in 4" :key="n" :class="n <= score ? 'on' + score : ''" /></div>
@@ -222,7 +222,7 @@ async function next() {
                     </div>
                     <div class="form-row">
                       <label for="s-confirm">Confirm password</label>
-                      <input id="s-confirm" v-model="form.confirm" :type="showPw ? 'text' : 'password'" class="input" autocomplete="new-password" :aria-invalid="touched.s1 && !!accountErrors.confirm" />
+                      <input id="s-confirm" v-model="form.confirm" :type="showPw ? 'text' : 'password'" class="input" placeholder="Re-enter your password" autocomplete="new-password" :aria-invalid="touched.s1 && !!accountErrors.confirm" />
                       <p v-if="touched.s1 && accountErrors.confirm" class="err" role="alert">{{ accountErrors.confirm }}</p>
                     </div>
                   </div>

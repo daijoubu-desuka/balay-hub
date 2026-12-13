@@ -98,7 +98,7 @@ const roleLabel = { client: 'Client', agent: 'Agent', admin: 'Administrator' }
         <input id="pf-title" v-model="form.title" class="input" :placeholder="auth.user.role === 'client' ? 'e.g. 3-bedroom house in Libertad' : auth.user.role === 'agent' ? 'e.g. Licensed broker, Libertad' : 'e.g. Platform administrator'" :aria-invalid="touched && !!errors.title" />
         <p v-if="touched && errors.title" class="err" role="alert">{{ errors.title }}</p></div>
       <div class="form-row x-span"><label for="pf-about">About</label>
-        <textarea id="pf-about" v-model="form.about" class="input" rows="3" style="height:auto;padding:10px 14px" :aria-invalid="touched && !!errors.about" />
+        <textarea id="pf-about" v-model="form.about" class="input" rows="3" style="height:auto;padding:10px 14px" placeholder="Share a little about yourself" :aria-invalid="touched && !!errors.about" />
         <small class="x-muted">{{ form.about.length }}/280</small>
         <p v-if="touched && errors.about" class="err" role="alert">{{ errors.about }}</p></div>
       <p class="x-muted x-span" style="font-size:12px">Your name and email can’t be changed here. Profile photos are uploaded to your BahayHub account.</p>

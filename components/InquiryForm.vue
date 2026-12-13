@@ -62,12 +62,12 @@ async function submit() {
   <form novalidate @submit.prevent="submit">
     <div class="form-row">
       <label :for="`n-${propertyId}`">Full name</label>
-      <input :id="`n-${propertyId}`" v-model="form.name" class="input" autocomplete="name" :aria-invalid="!!show('name')" @blur="touched.name = true" />
+      <input :id="`n-${propertyId}`" v-model="form.name" class="input" placeholder="e.g. Juan Dela Cruz" autocomplete="name" :aria-invalid="!!show('name')" @blur="touched.name = true" />
       <Transition name="err"><p v-if="show('name')" class="err" role="alert">{{ show('name') }}</p></Transition>
     </div>
     <div class="form-row">
       <label :for="`e-${propertyId}`">Email</label>
-      <input :id="`e-${propertyId}`" v-model="form.email" type="email" class="input" autocomplete="email" :aria-invalid="!!show('email')" @blur="touched.email = true" />
+      <input :id="`e-${propertyId}`" v-model="form.email" type="email" class="input" placeholder="name@example.com" autocomplete="email" :aria-invalid="!!show('email')" @blur="touched.email = true" />
       <Transition name="err"><p v-if="show('email')" class="err" role="alert">{{ show('email') }}</p></Transition>
     </div>
     <div class="two">
@@ -84,7 +84,7 @@ async function submit() {
     </div>
     <div class="form-row">
       <label :for="`m-${propertyId}`">Message <span style="font-weight:400;color:var(--muted)">(optional)</span></label>
-      <textarea :id="`m-${propertyId}`" v-model="form.message" class="input" rows="3" :aria-invalid="!!show('message')" @blur="touched.message = true" />
+      <textarea :id="`m-${propertyId}`" v-model="form.message" class="input" rows="3" placeholder="Tell us what you would like to know (optional)" :aria-invalid="!!show('message')" @blur="touched.message = true" />
       <Transition name="err"><p v-if="show('message')" class="err" role="alert">{{ show('message') }}</p></Transition>
     </div>
     <button class="btn btn-orange btn-lg" style="width:100%" :disabled="sending || !auth.accessToken || auth.user?.role !== 'client'">

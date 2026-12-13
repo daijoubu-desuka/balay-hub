@@ -56,7 +56,7 @@ const cls = (s: string) => (s === 'Verified' ? 'paid' : s === 'Pending review' ?
         </button>
         <div v-if="rejecting === c.agentId" class="form-row" style="margin:0;flex-basis:100%;order:3">
             <label :for="'rj-' + c.agentId">Reason for rejecting</label>
-            <input :id="'rj-' + c.agentId" v-model="reason" class="input" :aria-invalid="!!reasonErr" @keyup.enter="reject(c.agentId, c.fullName)" />
+            <input :id="'rj-' + c.agentId" v-model="reason" class="input" placeholder="Explain why this application is being rejected" :aria-invalid="!!reasonErr" @keyup.enter="reject(c.agentId, c.fullName)" />
             <p v-if="reasonErr" class="err" role="alert">{{ reasonErr }}</p>
           </div>
         <div class="x-row-side">

@@ -82,23 +82,23 @@ async function submit() {
           <div class="ws-form-grid">
             <div class="form-row">
               <label for="offer-amount">{{ isRent ? 'Proposed monthly rent (PHP)' : 'Your offer price (PHP)' }}</label>
-              <input id="offer-amount" v-model="form.amount" class="input" type="number" min="1" step="1" :aria-invalid="touched && !!errors.amount" />
+              <input id="offer-amount" v-model="form.amount" class="input" type="number" min="1" step="1" placeholder="Enter amount in PHP (e.g. 5800000)" :aria-invalid="touched && !!errors.amount" />
               <p v-if="touched && errors.amount" class="err" role="alert">{{ errors.amount }}</p>
             </div>
             <template v-if="isRent">
               <div class="form-row">
                 <label for="offer-lease">Lease length (months)</label>
-                <input id="offer-lease" v-model="form.leaseMonths" class="input" type="number" min="1" max="120" :aria-invalid="touched && !!errors.leaseMonths" />
+                <input id="offer-lease" v-model="form.leaseMonths" class="input" type="number" min="1" max="120" placeholder="e.g. 12" :aria-invalid="touched && !!errors.leaseMonths" />
                 <p v-if="touched && errors.leaseMonths" class="err" role="alert">{{ errors.leaseMonths }}</p>
               </div>
               <div class="form-row">
                 <label for="offer-advance">Advance rent (months)</label>
-                <input id="offer-advance" v-model="form.advanceMonths" class="input" type="number" min="0" max="12" />
+                <input id="offer-advance" v-model="form.advanceMonths" class="input" type="number" min="0" max="12" placeholder="e.g. 1" />
                 <p v-if="touched && errors.advanceMonths" class="err" role="alert">{{ errors.advanceMonths }}</p>
               </div>
               <div class="form-row">
                 <label for="offer-deposit">Security deposit (months)</label>
-                <input id="offer-deposit" v-model="form.securityMonths" class="input" type="number" min="0" max="12" />
+                <input id="offer-deposit" v-model="form.securityMonths" class="input" type="number" min="0" max="12" placeholder="e.g. 2" />
                 <p v-if="touched && errors.securityMonths" class="err" role="alert">{{ errors.securityMonths }}</p>
               </div>
               <div class="form-row">

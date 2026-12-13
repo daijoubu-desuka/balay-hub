@@ -114,7 +114,7 @@ const stageLabel = (stage: string) => stage === 'ready_for_occupancy' ? 'Ready f
                 <span class="ph-chip" :class="d.stage === 'ready_for_occupancy' ? 'ok' : ''">{{ stageLabel(d.stage) }}</span>
                 <span v-if="d.featured" class="ph-chip hot">Featured</span>
               </div>
-              <div v-if="d.priceFrom" class="ph-on-photo"><small>Units from</small><b>₱{{ (d.priceFrom / 1_000_000).toFixed(1) }}M</b></div>
+              <div v-if="d.priceFrom" class="ph-on-photo"><small>Units from</small><b>{{ peso(d.priceFrom) }}</b></div>
             </div>
             <div class="ph-body">
               <p class="ph-dev">{{ d.developerName }}</p>
@@ -123,7 +123,7 @@ const stageLabel = (stage: string) => stage === 'ready_for_occupancy' ? 'Ready f
               <p class="ph-desc">{{ d.description || 'Project details will be updated by the developer.' }}</p>
               <dl class="ph-facts">
                 <div><dt>Type</dt><dd>{{ d.projectType }}</dd></div>
-                <div><dt>Units</dt><dd>{{ d.unitsTotal }}</dd></div>
+                <div><dt>Units</dt><dd>{{ formatNumber(d.unitsTotal) }}</dd></div>
                 <div><dt>Phase</dt><dd>{{ d.phaseLabel || stageLabel(d.stage) }}</dd></div>
                 <div><dt>Completion</dt><dd>{{ d.completionLabel || 'To be announced' }}</dd></div>
               </dl>
@@ -131,7 +131,7 @@ const stageLabel = (stage: string) => stage === 'ready_for_occupancy' ? 'Ready f
                 <li v-for="f in d.highlights" :key="f"><Icon name="check" />{{ f }}</li>
               </ul>
               <div class="ph-foot">
-                <span class="x-muted">{{ d.listedUnits }} listed unit{{ d.listedUnits === 1 ? '' : 's' }}</span>
+                <span class="x-muted">{{ formatNumber(d.listedUnits) }} listed unit{{ d.listedUnits === 1 ? '' : 's' }}</span>
                 <button class="btn btn-navy" @click="browseItem(d.name)">See listings →</button>
               </div>
             </div>
