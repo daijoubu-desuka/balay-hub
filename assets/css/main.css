@@ -401,6 +401,7 @@ textarea.input { height: auto; padding: 12px 14px; resize: vertical; min-height:
 .input:focus { border-color: var(--navy); box-shadow: 0 0 0 4px rgba(11, 42, 74, .08); }
 .input[aria-invalid='true'] { border-color: #c62828; box-shadow: 0 0 0 4px rgba(198, 40, 40, .08); }
 .pw { position: relative; }
+.pw .input { padding-right: 64px; }
 .pw .toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); font-size: 12px; font-weight: 700; }
 .pw .toggle:hover { background: var(--bg); color: var(--navy); }
 .err { color: #b3261e; font-size: 12.5px; font-weight: 500; display: flex; gap: 6px; align-items: center; }
