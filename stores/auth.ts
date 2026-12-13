@@ -1,10 +1,13 @@
 import { defineStore } from 'pinia'
 import { apiRequest, apiRequestAllPages, ApiError } from '~/utils/api'
+import { buildRegistrationPayload } from '~/utils/registrationPayload'
 
 export type Role = 'client' | 'agent' | 'admin'
 export interface User {
   id: string
   name: string
+  firstName?: string
+  lastName?: string
   email: string
   role: Role
   phone?: string | null
@@ -50,6 +53,7 @@ interface SignupData {
   role: Exclude<Role, 'admin'>
   phone: string
   verification: Record<string, string | number | boolean>
+  files: Record<string, File | null>
 }
 
 const SESSION_KEY = 'bahayhub_api_session'
@@ -98,6 +102,7 @@ export const useAuthStore = defineStore('auth', {
         try {
           const user = await apiRequest<ApiUser>('/auth/me', { token: this.accessToken })
           this.user = toUser(user)
+          this.syncProfile()
           await this.loadRoleData()
         } catch (error) {
           if (!(error instanceof ApiError) || error.status !== 401) throw error
@@ -138,7 +143,7 @@ export const useAuthStore = defineStore('auth', {
       try {
         const result = await apiRequest<{ user: ApiUser; requiresApproval: boolean; message: string }>('/auth/register', {
           method: 'POST',
-          body: {
+          body: buildRegistrationPayload({
             role: data.role,
             fullName: data.name.trim(),
             email: data.email.trim().toLowerCase(),
@@ -146,7 +151,7 @@ export const useAuthStore = defineStore('auth', {
             phone: data.phone.replace(/[\s-]/g, ''),
             acceptTerms: true,
             ...data.verification
-          }
+          }, data.files)
         })
         return { ok: true as const, id: String(result.user.id), requiresApproval: result.requiresApproval }
       } catch (error) {
@@ -155,17 +160,35 @@ export const useAuthStore = defineStore('auth', {
         return { ok: false as const, error: message }
       }
     },
+    async requestPasswordReset(email: string) {
+      return apiRequest<{ requested: boolean; message: string }>('/auth/forgot-password', {
+        method: 'POST',
+        body: { email: email.trim().toLowerCase() }
+      })
+    },
+    async issueTemporaryPassword(userId: string) {
+      if (this.user?.role !== 'admin' || !this.accessToken) {
+        throw new Error('Administrator access is required to reset a user password.')
+      }
+      const result = await apiRequest<{ temporaryPassword: string }>(`/users/${encodeURIComponent(userId)}/reset-password`, {
+        method: 'POST',
+        token: this.accessToken
+      })
+      return result.temporaryPassword
+    },
+    async changeOwnPassword(currentPassword: string, newPassword: string) {
+      if (!this.accessToken) throw new Error('Sign in again before changing your password.')
+      await apiRequest<{ passwordChanged: boolean }>('/users/me/password', {
+        method: 'PATCH',
+        token: this.accessToken,
+        body: { currentPassword, newPassword }
+      })
+    },
     setSession(result: AuthResponse) {
       this.accessToken = result.accessToken
       this.refreshToken = result.refreshToken || ''
       this.user = toUser(result.user)
-      useProfileStore().items[this.user.id] = {
-        photo: this.user.photoUrl || '',
-        phone: this.user.phone || '',
-        title: this.user.title || '',
-        about: this.user.about || '',
-        updatedAt: ''
-      }
+      this.syncProfile()
       if (import.meta.client) {
         sessionStorage.setItem(SESSION_KEY, JSON.stringify({
           accessToken: this.accessToken,
@@ -173,12 +196,25 @@ export const useAuthStore = defineStore('auth', {
         }))
       }
     },
+    syncProfile() {
+      if (!this.user) return
+      const profiles = useProfileStore()
+      const current = profiles.of(this.user.id)
+      profiles.items[this.user.id] = {
+        ...current,
+        name: this.user.name,
+        photo: this.user.photoUrl || '',
+        phone: this.user.phone || '',
+        title: this.user.title || '',
+        about: this.user.about || ''
+      }
+    },
     async loadUsers() {
       if (this.user?.role !== 'admin' || !this.accessToken || import.meta.server) return
       this.usersLoaded = false
       this.usersError = ''
       try {
-        const users = await apiRequestAllPages<ApiDirectoryUser>(page => `/users?role=agent&limit=50&page=${page}`, { token: this.accessToken }, 50)
+        const users = await apiRequestAllPages<ApiDirectoryUser>(page => `/users?limit=50&page=${page}`, { token: this.accessToken }, 50)
         this.users = users.map(user => toUser(user))
         this.usersLoaded = true
       } catch (error) {
@@ -344,6 +380,7 @@ export const useAuthStore = defineStore('auth', {
       offers.items = []
       offers.loaded = false
       offers.error = ''
+      useReservationStore().clear()
       const messages = useMessageStore()
       messages.threads = []
       messages.contacts = []

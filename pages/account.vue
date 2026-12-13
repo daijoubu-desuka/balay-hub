@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { canClientCancelReservation } from '~/utils/reservationState'
+
 definePageMeta({ middleware: 'auth' })
 useHead({ title: 'My account | BahayHub Butuan' })
 
@@ -11,8 +13,11 @@ const messageAgent = useMessageAgent()
 const face = useFace()
 const router = useRouter()
 await store.load()
+const reservationStore = useReservationStore()
+await reservationStore.load(auth.accessToken, true)
 const offerStore = useOfferStore()
 const myOffers = computed(() => offerStore.forClient(auth.user?.id ?? ''))
+const myReservations = computed(() => reservationStore.items)
 const myInquiries = computed(() => requestStore.items.filter(inquiry => inquiry.clientId === auth.user?.id))
 const ownerListingStore = useOwnerListingStore()
 const myOwnerSubmissions = computed(() => ownerListingStore.forOwner(auth.user?.id ?? ''))
@@ -21,6 +26,8 @@ const ownerFormTouched = ref(false)
 const ownerPhotos = ref<File[]>([])
 const ownerPhotoPreviews = ref<string[]>([])
 const ownerPhotoError = ref('')
+const confirmingReservationCancel = ref('')
+const cancellingReservation = ref('')
 const ownerForm = reactive({
   phone: '',
   propertyTitle: '',
@@ -77,6 +84,20 @@ async function respondToCounter(id: string, status: 'Accepted' | 'Declined') {
   } catch (error) {
     ui.toast(error instanceof Error ? error.message : 'The offer could not be updated.', 'error')
   }
+  async function cancelReservation(id: string) {
+    if (!auth.accessToken || cancellingReservation.value) return
+    cancellingReservation.value = id
+    try {
+      await reservationStore.cancel(id, auth.accessToken)
+      confirmingReservationCancel.value = ''
+      ui.toast('Your reservation request was cancelled.', 'success')
+    } catch (error) {
+      ui.toast(error instanceof Error ? error.message : 'The reservation request could not be cancelled.', 'error')
+      await reservationStore.load(auth.accessToken, true)
+    } finally {
+      cancellingReservation.value = ''
+    }
+  }
 }
 function contactInquiryAgent(inquiry: typeof requestStore.items[number]) {
   const target = messageStore.contacts.find(person => person.id === inquiry.assignedAgentId)
@@ -119,7 +140,7 @@ function submitOwnerListing() {
   ownerPhotoPreviews.value = []
   ownerPhotoError.value = ''
   showOwnerForm.value = false
-  ui.toast('Property submitted for review. An admin will follow up.', 'success')
+  ui.toast('Saved in this browser only; this request was not sent to an admin.', 'info')
 }
 
 const notes: Record<string, string> = {
@@ -162,7 +183,7 @@ function out() { ui.logoutConfirm = true }
             <div>
               <p class="eyebrow">For property owners</p>
               <h2 style="font-size:22px;margin:4px 0 6px">Advertise your property</h2>
-              <p style="color:var(--muted)">Submit your property details and photos. An admin will review them, then can assign an agent and publish the listing.</p>
+              <p style="color:var(--muted)">Prepare a property advertising request. This browser-only demo does not send it to the BahayHub API or an admin.</p>
             </div>
             <button class="btn btn-orange" @click="showOwnerForm = !showOwnerForm">{{ showOwnerForm ? 'Close form' : 'Submit a property' }}</button>
           </div>
@@ -269,6 +290,52 @@ function out() { ui.logoutConfirm = true }
             </div>
           </div>
           <p v-else style="color:var(--muted)">You have not sent any offers yet. Open an available property and choose “Make an offer”.</p>
+        </section>
+        <section id="reservations" class="panel" style="scroll-margin-top:90px">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px">
+            <div>
+              <h2 style="font-size:20px">My reservation requests ({{ myReservations.length }})</h2>
+              <p class="x-muted" style="margin-top:4px">A request is not a payment or a confirmed hold. The listing changes only if the agent confirms it.</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" :disabled="reservationStore.loading" @click="reservationStore.load(auth.accessToken, true)">
+              <span v-if="reservationStore.loading" class="spinner" />
+              <template v-else>Refresh</template>
+            </button>
+          </div>
+          <p v-if="reservationStore.error" class="err" role="alert">{{ reservationStore.error }}</p>
+          <p v-else-if="reservationStore.loading && !reservationStore.loaded" class="x-muted" role="status">Loading reservation requests…</p>
+          <div v-else-if="myReservations.length" style="display:grid;gap:10px">
+            <div v-for="reservation in myReservations" :key="reservation.id" class="inq">
+              <div>
+                <NuxtLink :to="`/property/${reservation.propertyId}`"><b>{{ reservation.property }}</b></NuxtLink>
+                <p style="color:var(--muted);font-size:13px">
+                  Requested {{ fmt(reservation.createdAt) }} · {{ reservation.status }}
+                  <template v-if="reservation.status === 'pending'"> · Expires {{ fmt(reservation.expiresAt) }}</template>
+                </p>
+                <p v-if="reservation.note" style="margin-top:4px">{{ reservation.note }}</p>
+                <p v-if="confirmingReservationCancel === reservation.id" class="x-muted" role="status" style="margin-top:6px">
+                  Cancel this {{ reservation.status === 'confirmed' ? 'confirmed reservation' : 'pending request' }}?
+                </p>
+              </div>
+              <div v-if="canClientCancelReservation(reservation.status)" style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+                <span class="x-pill" :class="reservation.status === 'confirmed' ? 'paid' : 'pending'">{{ reservation.status }}</span>
+                <template v-if="confirmingReservationCancel === reservation.id">
+                  <div style="display:flex;gap:6px">
+                    <button type="button" class="btn btn-ghost btn-sm" :disabled="cancellingReservation === reservation.id" @click="confirmingReservationCancel = ''">Keep it</button>
+                    <button type="button" class="btn btn-soft btn-sm" :disabled="cancellingReservation === reservation.id" @click="cancelReservation(reservation.id)">
+                      <span v-if="cancellingReservation === reservation.id" class="spinner" />
+                      <template v-else>Confirm cancel</template>
+                    </button>
+                  </div>
+                </template>
+                <button v-else type="button" class="btn btn-ghost btn-sm" @click="confirmingReservationCancel = reservation.id">
+                  Cancel {{ reservation.status === 'confirmed' ? 'reservation' : 'request' }}
+                </button>
+              </div>
+              <span v-else class="x-pill" :class="reservation.status">{{ reservation.status }}</span>
+            </div>
+          </div>
+          <p v-else-if="reservationStore.loaded" style="color:var(--muted)">No reservation requests yet. Open an available property to request one.</p>
         </section>
         <section id="saved" class="panel" style="scroll-margin-top:90px">
           <h2 style="font-size:20px;margin-bottom:14px">Saved homes ({{ store.savedItems.length }})</h2>

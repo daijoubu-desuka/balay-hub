@@ -1,5 +1,9 @@
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly details: Array<{ field: string; message: string }> = []
+  ) {
     super(message)
     this.name = 'ApiError'
   }
@@ -9,7 +13,10 @@ interface ApiEnvelope<T> {
   success: boolean
   data: T
   message?: string
-  error?: string | { message?: string | string[] }
+  error?: string | {
+    message?: string | string[]
+    details?: Array<{ field: string; message: string }>
+  }
 }
 
 export interface ApiRequestOptions {
@@ -77,24 +84,26 @@ export async function apiRequest<T>(
   if (!response.ok) {
     const envelope = payload as ApiEnvelope<T>
     const detail = envelope.error
+    const details = typeof detail === 'object' && Array.isArray(detail.details) ? detail.details : []
     const message = typeof detail === 'string'
       ? detail
       : Array.isArray(detail?.message)
         ? detail.message.join(', ')
         : detail?.message || envelope.message
-    throw new ApiError(message || `Request failed (${response.status}).`, response.status)
+    throw new ApiError(message || `Request failed (${response.status}).`, response.status, details)
   }
 
   if (payload && typeof payload === 'object' && 'success' in payload && 'data' in payload) {
     const envelope = payload as ApiEnvelope<T>
     if (!envelope.success) {
       const detail = envelope.error
+      const details = typeof detail === 'object' && Array.isArray(detail.details) ? detail.details : []
       const message = typeof detail === 'string'
         ? detail
         : Array.isArray(detail?.message)
           ? detail.message.join(', ')
           : detail?.message || envelope.message
-      throw new ApiError(message || 'The API rejected the request.', response.status)
+      throw new ApiError(message || 'The API rejected the request.', response.status, details)
     }
     return envelope.data
   }

@@ -7,8 +7,6 @@ useHead({ title: 'Sign up | BahayHub Butuan' })
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
-const creds = useCredentialStore()
-const ids = useIdCheckStore()
 const ui = useUiStore()
 
 const form = reactive({ name: '', email: '', password: '', confirm: '', phone: '', role: (route.query.role === 'agent' ? 'agent' : 'client') as Exclude<Role, 'admin'>, terms: false })
@@ -20,11 +18,9 @@ const step = ref(1)
 const loading = ref(false)
 const serverError = ref('')
 const success = ref(false)
-const registrationInProgress = ref(false)
 const createdName = ref('')
 const createdRole = ref<Exclude<Role, 'admin'>>('client')
 const verificationSubmitted = ref(false)
-const verificationError = ref('')
 
 const COPY = {
   client: {
@@ -68,7 +64,7 @@ const stepErrors = computed<Record<string, string>>(() => {
 
 // Redirect already-logged-in users to their destination
 watch(() => auth.user, u => {
-  if (!u || registrationInProgress.value) return
+  if (!u) return
   router.replace(u.role === 'agent' ? '/agent' : u.role === 'admin' ? '/admin' : '/')
 }, { immediate: true })
 
@@ -99,34 +95,33 @@ async function next() {
     })
   }
   const phone = isAgent.value ? form.phone.replace(/[\s-]/g, '') : buyer.phone.replace(/[\s-]/g, '')
-  registrationInProgress.value = true
   const res = await auth.signup({
     name: form.name,
     email: form.email,
     password: form.password,
     role: form.role,
     phone,
-    verification
+    verification,
+    files: isAgent.value
+      ? {
+          license: prc.file,
+          gov_id: prc.docs.govId,
+          resume: prc.docs.resume,
+          nbi: prc.docs.nbi,
+          photo: prc.docs.photo,
+          ptr: prc.docs.ptr,
+          cpd: prc.docs.cpd,
+          org: prc.docs.org
+        }
+      : { idPhoto: buyer.idPhoto }
   })
   if (!res.ok) {
-    registrationInProgress.value = false
     loading.value = false
     serverError.value = res.error || 'Could not create the account.'; step.value = 1; return
   }
   createdName.value = form.name.trim().split(' ')[0]
   createdRole.value = form.role
-  const login = await auth.login(form.email, form.password, form.role)
-  if (login.ok) {
-    try {
-      if (isAgent.value) await creds.submit(prc, auth.accessToken)
-      else await ids.submit(buyer, auth.accessToken)
-      verificationSubmitted.value = true
-    } catch (error) {
-      verificationError.value = error instanceof Error ? error.message : 'Your verification documents could not be uploaded.'
-    }
-  } else {
-    verificationError.value = login.error
-  }
+  verificationSubmitted.value = true
   loading.value = false
   success.value = true
 }
@@ -158,13 +153,11 @@ async function next() {
             <template v-if="verificationSubmitted"> Your verification documents were submitted for admin review.</template>
             <template v-else> Verification still needs attention.</template>
           </p>
-          <p v-if="verificationError" class="err" role="alert">{{ verificationError }}</p>
           <p style="color:var(--muted);font-size:14px;margin-bottom:28px">
-            <template v-if="auth.user">Continue to your account to check your application status.</template>
-            <template v-else>Sign in to continue. You can submit or retry your verification from your account.</template>
+            Sign in to check your account and verification status.
           </p>
-          <NuxtLink :to="auth.user ? (createdRole === 'agent' ? '/agent?tab=verification' : '/account') : { path: '/login', query: { role: createdRole } }" class="btn btn-navy btn-lg" style="width:100%;justify-content:center">
-            {{ auth.user ? 'Continue to BahayHub →' : 'Sign in to your account →' }}
+          <NuxtLink :to="{ path: '/login', query: { role: createdRole } }" class="btn btn-navy btn-lg" style="width:100%;justify-content:center">
+            Sign in to your account →
           </NuxtLink>
         </div>
 

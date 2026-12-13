@@ -2,7 +2,10 @@
 import type { Role } from '~/stores/auth'
 import type { ClientRequest, RequestStatus } from '~/stores/requests'
 import type { ClientOffer } from '~/stores/offers'
+import type { Property, PropertyImageRecord } from '~/stores/properties'
 import type { WorkspaceTab } from '~/utils/workspace-navigation'
+import { ApiError } from '~/utils/api'
+import { validatePropertyImageFile } from '~/utils/propertyImageValidation'
 
 definePageMeta({ middleware: 'auth', ssr: false })
 useHead({ title: 'Agent Workspace | BahayHub Butuan' })
@@ -197,16 +200,19 @@ interface AgentListing {
   beds: number
   baths: number
   sqm: number
-  status: 'Active' | 'Under Review' | 'Needs Revision' | 'Draft'
+  status: 'Active' | 'Under Review' | 'Needs Revision' | 'Rejected' | 'Draft'
+  availability: Property['status']
+  listingType: Property['listing']
   views: number
   inquiries: number
   badge: string
+  moderationNote: string
 }
 
 const myListings = computed<AgentListing[]>(() => propertyStore.myListings.map(property => ({
   id: property.id,
   title: property.title,
-  location: property.location,
+  location: property.address?.locality || property.location,
   price: `${pesoC(property.price)}${property.listing === 'rent' ? ' / mo' : ''}`,
   type: propertyStore.propertyTypes.find(type => type.key === property.type)?.name || property.type,
   beds: property.beds,
@@ -216,37 +222,248 @@ const myListings = computed<AgentListing[]>(() => propertyStore.myListings.map(p
     ? 'Active'
     : property.moderationStatus === 'awaiting_review'
       ? 'Under Review'
-      : property.moderationStatus === 'needs_revision' || property.moderationStatus === 'rejected'
+      : property.moderationStatus === 'needs_revision'
         ? 'Needs Revision'
+        : property.moderationStatus === 'rejected'
+          ? 'Rejected'
         : 'Draft',
+  availability: property.status,
+  listingType: property.listing,
   views: property.views || 0,
   inquiries: property.inquiries || 0,
-  badge: property.badge || (property.moderationStatus === 'draft' ? 'Draft' : '')
+  badge: property.badge || (property.moderationStatus === 'draft' ? 'Draft' : ''),
+  moderationNote: property.moderationNote || ''
 })))
 
 const showAddListingModal = ref(false)
+const editingListingId = ref('')
+const listingSaving = ref(false)
+const listingsLoading = ref(false)
+const listingFormError = ref('')
+const listingCatalogError = ref('')
+const listingFieldErrors = reactive<Record<string, string>>({})
+const selectedListingPhotos = ref<File[]>([])
+const listingPhotosError = ref('')
+const photoInput = ref<HTMLInputElement | null>(null)
+const imageCaptionDrafts = reactive<Record<number, string>>({})
+const imageDeleteConfirmId = ref<number | null>(null)
+const confirmingUnpublishId = ref('')
+const listingStatusErrors = reactive<Record<string, string>>({})
+const updatingListingStatus = ref('')
+const unpublishingListingId = ref('')
+const editingListing = computed(() => propertyStore.myListings.find(property => property.id === editingListingId.value))
 const newListing = reactive({
   title: '',
   description: '',
   street: '',
   barangay: '',
   location: 'Libertad',
+  city: 'Butuan City',
+  province: 'Agusan del Norte',
   price: '',
+  reservationFee: '',
   listingType: 'sale' as 'sale' | 'rent',
   typeId: 0,
   beds: 0,
   baths: 0,
-  sqm: ''
+  sqm: '',
+  lotSqm: '',
+  hoa: '',
+  tagline: '',
+  badge: '',
+  isNewDevelopment: false,
+  developmentId: 0,
+  turnoverStage: 'resale' as 'pre_selling' | 'ready_for_occupancy' | 'resale',
+  amenityIds: [] as number[]
 })
 
-async function addListingDraft() {
-  if (!verified.value) { ui.toast(lockMsg, 'error'); return }
-  if (!newListing.title.trim() || newListing.description.trim().length < 20 || newListing.street.trim().length < 3 || !newListing.barangay.trim() || !(Number(newListing.price) > 0) || !newListing.typeId) {
-    ui.toast('Complete the title, 20-character description, street address, barangay, price, and property type.', 'error')
+onMounted(async () => {
+  if (!auth.accessToken || auth.user?.role !== 'agent') return
+  listingsLoading.value = true
+  try {
+    await Promise.all([
+      propertyStore.loadMine(auth.accessToken),
+      propertyStore.loadPropertyTypes(auth.accessToken),
+      propertyStore.loadAmenities(auth.accessToken),
+      propertyStore.loadDevelopments(auth.accessToken)
+    ])
+  } catch (error) {
+    listingCatalogError.value = error instanceof Error ? error.message : 'Listing options could not be loaded.'
+  } finally {
+    listingsLoading.value = false
+  }
+})
+
+async function reloadAgentListings() {
+  if (!auth.accessToken) return
+  listingsLoading.value = true
+  try {
+    await propertyStore.loadMine(auth.accessToken)
+  } finally {
+    listingsLoading.value = false
+  }
+}
+
+function clearListingForm() {
+  Object.assign(newListing, {
+    title: '', description: '', street: '', barangay: '', location: 'Libertad',
+    city: 'Butuan City', province: 'Agusan del Norte', price: '', reservationFee: '',
+    listingType: 'sale', typeId: 0, beds: 0, baths: 0, sqm: '', lotSqm: '',
+    hoa: '', tagline: '', badge: '', isNewDevelopment: false, developmentId: 0,
+    turnoverStage: 'resale', amenityIds: []
+  })
+  editingListingId.value = ''
+  selectedListingPhotos.value = []
+  listingPhotosError.value = ''
+  listingFormError.value = ''
+  for (const key of Object.keys(listingFieldErrors)) delete listingFieldErrors[key]
+  for (const key of Object.keys(imageCaptionDrafts)) delete imageCaptionDrafts[Number(key)]
+  if (photoInput.value) photoInput.value.value = ''
+  imageDeleteConfirmId.value = null
+}
+
+function openCreateListing() {
+  clearListingForm()
+  showAddListingModal.value = true
+}
+
+function openEditListing(id: string) {
+  const property = propertyStore.myListings.find(item => item.id === id)
+  if (!property) {
+    ui.toast('This listing could not be found. Refresh your listings and try again.', 'error')
+    return
+  }
+  clearListingForm()
+  editingListingId.value = property.id
+  Object.assign(newListing, {
+    title: property.title,
+    description: property.description,
+    street: property.address?.street || '',
+    barangay: property.address?.barangay || '',
+    location: property.location,
+    city: property.address?.city || 'Butuan City',
+    province: property.address?.province || 'Agusan del Norte',
+    price: String(property.price),
+    reservationFee: property.reservationFee ? String(property.reservationFee) : '',
+    listingType: property.listing,
+    typeId: property.typeId || 0,
+    beds: property.beds,
+    baths: property.baths,
+    sqm: property.sqm ? String(property.sqm) : '',
+    lotSqm: property.lot ? String(property.lot) : '',
+    hoa: property.hoa ? String(property.hoa) : '',
+    tagline: property.tag,
+    badge: property.badge,
+    isNewDevelopment: property.development,
+    developmentId: property.developmentId || 0,
+    turnoverStage: property.turnoverStage || 'resale',
+    amenityIds: [...(property.amenityIds || [])]
+  })
+  for (const image of property.imageRecords || []) {
+    imageCaptionDrafts[image.id] = image.caption || ''
+  }
+  showAddListingModal.value = true
+}
+
+function validateListingForm() {
+  for (const key of Object.keys(listingFieldErrors)) delete listingFieldErrors[key]
+  const price = Number(newListing.price)
+  const reservationFee = newListing.reservationFee === '' ? null : Number(newListing.reservationFee)
+  if (newListing.title.trim().length < 5) listingFieldErrors.title = 'Enter a title with at least 5 characters.'
+  if (newListing.title.trim().length > 150) listingFieldErrors.title = 'Keep the title under 150 characters.'
+  if (!newListing.description.trim()) listingFieldErrors.description = 'Enter a property description.'
+  if (newListing.description.trim().length > 5000) listingFieldErrors.description = 'Keep the description under 5,000 characters.'
+  if (newListing.street.trim().length < 3) listingFieldErrors.street = 'Enter a street address with at least 3 characters.'
+  if (!newListing.barangay.trim()) listingFieldErrors.barangay = 'Enter a barangay in Butuan City.'
+  if (newListing.city.trim() !== 'Butuan City') listingFieldErrors.city = 'City must be Butuan City.'
+  if (newListing.province.trim() !== 'Agusan del Norte') listingFieldErrors.province = 'Province must be Agusan del Norte.'
+  if (!(Number.isFinite(price) && price > 0 && price <= 999999999999.99)) listingFieldErrors.price = 'Enter a valid price greater than zero.'
+  if (!newListing.typeId) listingFieldErrors.typeId = 'Select a property type.'
+  if (reservationFee !== null && (!(reservationFee > 0) || reservationFee > price || reservationFee > 999999999999.99)) {
+    listingFieldErrors.reservationFee = 'Enter a reservation fee greater than zero and no higher than the property price.'
+  }
+  if (newListing.isNewDevelopment && !newListing.developmentId) {
+    listingFieldErrors.developmentId = 'Select a development project.'
+  }
+  if (newListing.sqm && !(Number(newListing.sqm) > 0)) listingFieldErrors.sqm = 'Floor area must be greater than zero.'
+  if (newListing.lotSqm && !(Number(newListing.lotSqm) > 0)) listingFieldErrors.lotSqm = 'Lot area must be greater than zero.'
+  if (newListing.hoa && !(Number(newListing.hoa) >= 0)) listingFieldErrors.hoa = 'HOA dues cannot be negative.'
+  if (!Number.isInteger(Number(newListing.beds)) || Number(newListing.beds) < 0 || Number(newListing.beds) > 50) {
+    listingFieldErrors.beds = 'Bedrooms must be a whole number from 0 to 50.'
+  }
+  if (!(Number(newListing.baths) >= 0 && Number(newListing.baths) <= 50)) {
+    listingFieldErrors.baths = 'Bathrooms must be from 0 to 50.'
+  }
+  return Object.keys(listingFieldErrors).length === 0
+}
+
+function applyListingApiError(error: unknown) {
+  if (error instanceof ApiError && error.details.length) {
+    for (const detail of error.details) {
+      const field = detail.field.split('.').pop() || detail.field
+      listingFieldErrors[field] = detail.message
+    }
+    listingFormError.value = error.details.map(detail => detail.message).join(' ')
+    return
+  }
+  listingFormError.value = error instanceof Error ? error.message : 'The listing could not be saved.'
+}
+
+async function setListingPhotos(event: Event) {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files || [])
+  listingPhotosError.value = ''
+  selectedListingPhotos.value = []
+  const existingCount = editingListing.value?.imageRecords?.length || 0
+  if (existingCount + files.length > 15) {
+    listingPhotosError.value = 'A listing can have at most 15 photos.'
+    input.value = ''
     return
   }
   try {
-    await propertyStore.createListing({
+    for (const file of files) {
+      const error = await validatePropertyImageFile(file)
+      if (error) {
+        listingPhotosError.value = `${file.name}: ${error}`
+        input.value = ''
+        return
+      }
+    }
+    selectedListingPhotos.value = files
+  } catch (error) {
+    listingPhotosError.value = error instanceof Error ? error.message : 'The selected image could not be checked.'
+    input.value = ''
+  }
+}
+
+async function uploadSelectedPhotos(propertyId: string) {
+  for (const file of [...selectedListingPhotos.value]) {
+    const listing = propertyStore.myListings.find(item => item.id === propertyId)
+    const images = listing?.imageRecords || []
+    await propertyStore.uploadListingImage(
+      propertyId,
+      file,
+      '',
+      images.reduce((max, image) => Math.max(max, image.sortOrder), -1) + 1,
+      !images.some(image => image.isPrimary),
+      auth.accessToken
+    )
+    selectedListingPhotos.value = selectedListingPhotos.value.filter(selected => selected !== file)
+  }
+  if (photoInput.value) photoInput.value.value = ''
+}
+
+async function saveListing() {
+  if (!verified.value) { ui.toast(lockMsg, 'error'); return }
+  if (!validateListingForm()) {
+    listingFormError.value = 'Please correct the highlighted listing fields.'
+    return
+  }
+  if (listingPhotosError.value) return
+  listingSaving.value = true
+  listingFormError.value = ''
+  try {
+    const payload = {
       title: newListing.title.trim(),
       description: newListing.description.trim(),
       price: Number(newListing.price),
@@ -254,21 +471,42 @@ async function addListingDraft() {
       typeId: newListing.typeId,
       bedrooms: Number(newListing.beds) || 0,
       bathrooms: Number(newListing.baths) || 0,
-      ...(Number(newListing.sqm) > 0 ? { floorAreaSqm: Number(newListing.sqm) } : {}),
+      floorAreaSqm: Number(newListing.sqm) > 0 ? Number(newListing.sqm) : null,
+      lotAreaSqm: Number(newListing.lotSqm) > 0 ? Number(newListing.lotSqm) : null,
+      reservationFee: newListing.reservationFee ? Number(newListing.reservationFee) : null,
+      isNewDevelopment: newListing.isNewDevelopment,
+      developmentId: newListing.isNewDevelopment ? newListing.developmentId : null,
+      turnoverStage: newListing.turnoverStage,
+      hoaDuesPerSqm: newListing.hoa ? Number(newListing.hoa) : null,
+      tagline: newListing.tagline.trim(),
+      badge: newListing.badge.trim(),
       address: {
         street: newListing.street.trim(),
         barangay: newListing.barangay.trim(),
-        city: 'Butuan City',
-        province: 'Agusan del Norte',
+        city: newListing.city.trim(),
+        province: newListing.province.trim(),
         locality: newListing.location.trim() || newListing.barangay.trim()
-      },
-      saveAsDraft: true
-    }, auth.accessToken)
-    ui.toast(`Listing draft "${newListing.title}" saved to the server.`, 'success')
+      }
+    }
+    let listingId = editingListingId.value
+    const creating = !listingId
+    if (creating) {
+      const created = await propertyStore.createListing({ ...payload, saveAsDraft: true }, auth.accessToken)
+      listingId = created.id
+      editingListingId.value = listingId
+    } else {
+      await propertyStore.updateListing(listingId, payload, auth.accessToken)
+    }
+    await propertyStore.updateListingAmenities(listingId, [...newListing.amenityIds], auth.accessToken)
+    await uploadSelectedPhotos(listingId)
+    ui.toast(creating ? `Listing draft "${newListing.title}" saved to the server.` : 'Listing changes saved.', 'success')
     showAddListingModal.value = false
-    Object.assign(newListing, { title: '', description: '', street: '', barangay: '', price: '', beds: 0, baths: 0, sqm: '' })
+    clearListingForm()
   } catch (error) {
-    ui.toast(error instanceof Error ? error.message : 'The listing draft could not be saved.', 'error')
+    applyListingApiError(error)
+    ui.toast(listingFormError.value, 'error')
+  } finally {
+    listingSaving.value = false
   }
 }
 
@@ -279,6 +517,88 @@ async function submitListing(item: AgentListing) {
     ui.toast('Listing submitted for admin review.', 'success')
   } catch (error) {
     ui.toast(error instanceof Error ? error.message : 'The listing could not be submitted for review.', 'error')
+  }
+}
+
+async function updateAvailability(item: AgentListing, event: Event) {
+  const status = (event.target as HTMLSelectElement).value as Property['status']
+  updatingListingStatus.value = item.id
+  listingStatusErrors[item.id] = ''
+  try {
+    await propertyStore.updateListingStatus(item.id, status, auth.accessToken)
+    ui.toast(`Listing status changed to ${status}.`, 'success')
+  } catch (error) {
+    listingStatusErrors[item.id] = error instanceof Error ? error.message : 'The listing status could not be changed.'
+  } finally {
+    updatingListingStatus.value = ''
+  }
+}
+
+async function unpublishListing(id: string) {
+  if (unpublishingListingId.value) return
+  unpublishingListingId.value = id
+  try {
+    await propertyStore.unpublishListing(id, auth.accessToken)
+    confirmingUnpublishId.value = ''
+    ui.toast('Listing unpublished and removed from public pages.', 'success')
+  } catch (error) {
+    listingStatusErrors[id] = error instanceof Error ? error.message : 'The listing could not be unpublished.'
+  } finally {
+    unpublishingListingId.value = ''
+  }
+}
+
+async function saveImageCaption(propertyId: string, image: PropertyImageRecord) {
+  try {
+    await propertyStore.updateListingImage(propertyId, image.id, { caption: imageCaptionDrafts[image.id]?.trim() || '' }, auth.accessToken)
+    ui.toast('Photo caption saved.', 'success')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The photo caption could not be saved.', 'error')
+  }
+}
+
+async function setPrimaryImage(propertyId: string, image: PropertyImageRecord) {
+  try {
+    await propertyStore.updateListingImage(propertyId, image.id, { isPrimary: true }, auth.accessToken)
+    ui.toast('Primary photo updated.', 'success')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The primary photo could not be changed.', 'error')
+  }
+}
+
+async function moveListingImage(propertyId: string, image: PropertyImageRecord, direction: -1 | 1) {
+  const listing = propertyStore.myListings.find(item => item.id === propertyId)
+  const records = [...(listing?.imageRecords || [])].sort((a, b) => a.sortOrder - b.sortOrder)
+  const index = records.findIndex(item => item.id === image.id)
+  const targetIndex = index + direction
+  if (index < 0 || targetIndex < 0 || targetIndex >= records.length) return
+  ;[records[index], records[targetIndex]] = [records[targetIndex], records[index]]
+  try {
+    for (const [sortOrder, record] of records.entries()) {
+      await propertyStore.updateListingImage(propertyId, record.id, { sortOrder }, auth.accessToken)
+    }
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The photo order could not be saved.', 'error')
+  }
+}
+
+async function deleteListingImage(propertyId: string, image: PropertyImageRecord) {
+  try {
+    await propertyStore.deleteListingImage(propertyId, image.id, auth.accessToken)
+    imageDeleteConfirmId.value = null
+    const remaining = propertyStore.myListings.find(item => item.id === propertyId)?.imageRecords || []
+    if (image.isPrimary && remaining.length) {
+      try {
+        await propertyStore.updateListingImage(propertyId, remaining[0].id, { isPrimary: true }, auth.accessToken)
+      } catch (error) {
+        const detail = error instanceof Error ? ` ${error.message}` : ''
+        ui.toast(`Photo was deleted, but the new primary photo could not be selected. Choose a primary photo manually.${detail}`, 'error')
+        return
+      }
+    }
+    ui.toast('Photo removed from the listing.', 'success')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The photo could not be deleted.', 'error')
   }
 }
 
@@ -629,67 +949,188 @@ async function counterClientOffer(offer: ClientOffer) {
             <h2 class="ws-section-title">My Managed Properties ({{ myListings.length }})</h2>
             <p class="ws-section-sub">Published and draft listings under your licensed agent profile in Butuan City.</p>
           </div>
-          <button class="btn btn-orange btn-sm" :disabled="!verified" :aria-describedby="verified ? undefined : 'lock-note'" @click="showAddListingModal = true">+ Post New Listing Draft</button>
+          <button class="btn btn-orange btn-sm" :disabled="!verified" :aria-describedby="verified ? undefined : 'lock-note'" @click="openCreateListing">+ Post New Listing Draft</button>
         </div>
 
         <p v-if="!verified" id="lock-note" class="x-lock" role="note">{{ lockMsg }} <button class="ws-link-btn" @click="activeTab = 'verification'">Go to Verification →</button></p>
-        <p v-if="propertyStore.listingsError" class="err" role="alert">{{ propertyStore.listingsError }}</p>
+        <p v-if="propertyStore.listingsError" class="err" role="alert">
+          {{ propertyStore.listingsError }}
+          <button type="button" class="ws-link-btn" :disabled="listingsLoading" @click="reloadAgentListings">Retry</button>
+        </p>
+        <p v-if="listingCatalogError" class="err" role="alert">{{ listingCatalogError }}</p>
+        <p v-if="listingsLoading" class="x-muted" role="status">Loading your listings…</p>
+        <p v-if="!listingsLoading && !propertyStore.listingsError && !myListings.length" class="x-empty">You do not have any listings yet. Create a draft after your license is verified.</p>
         <!-- Add Listing Modal / Box -->
         <div v-if="showAddListingModal" class="ws-card ws-form-card" style="margin-bottom:20px">
           <div class="ws-card-header">
-            <h3>Add Property Listing Draft</h3>
-            <button class="btn btn-ghost btn-sm" @click="showAddListingModal = false">Cancel</button>
+            <h3>{{ editingListingId ? 'Edit Property Listing' : 'Add Property Listing Draft' }}</h3>
+            <button type="button" class="btn btn-ghost btn-sm" :disabled="listingSaving" @click="showAddListingModal = false; clearListingForm()">Close</button>
           </div>
-          <form class="ws-form-grid" @submit.prevent="addListingDraft">
+          <form class="ws-form-grid" novalidate @submit.prevent="saveListing">
+            <p v-if="listingFormError" class="err" role="alert" style="grid-column:1/-1">{{ listingFormError }}</p>
             <div class="form-row">
-              <label>Property Title</label>
-              <input v-model="newListing.title" class="input" minlength="5" maxlength="150" placeholder="e.g. Modern Bungalow in Ampayon" required />
+              <label for="agent-listing-title">Property title</label>
+              <input id="agent-listing-title" v-model="newListing.title" class="input" minlength="5" maxlength="150" placeholder="e.g. Modern Bungalow in Ampayon" :aria-invalid="!!listingFieldErrors.title" />
+              <p v-if="listingFieldErrors.title" class="err" role="alert">{{ listingFieldErrors.title }}</p>
             </div>
             <div class="form-row">
-              <label>Street address</label>
-              <input v-model="newListing.street" class="input" minlength="3" maxlength="255" placeholder="House number and street" required />
+              <label for="agent-listing-street">Street address</label>
+              <input id="agent-listing-street" v-model="newListing.street" class="input" minlength="3" maxlength="255" placeholder="House number and street" :aria-invalid="!!listingFieldErrors.street" />
+              <p v-if="listingFieldErrors.street" class="err" role="alert">{{ listingFieldErrors.street }}</p>
             </div>
             <div class="form-row">
-              <label>Barangay</label>
-              <input v-model="newListing.barangay" class="input" maxlength="100" placeholder="e.g. Libertad" required />
+              <label for="agent-listing-barangay">Barangay</label>
+              <input id="agent-listing-barangay" v-model="newListing.barangay" class="input" maxlength="100" placeholder="e.g. Libertad" :aria-invalid="!!listingFieldErrors.barangay" />
+              <p v-if="listingFieldErrors.barangay" class="err" role="alert">{{ listingFieldErrors.barangay }}</p>
             </div>
             <div class="form-row">
-              <label>Property Type</label>
-              <select v-model.number="newListing.typeId" class="input" required>
+              <label for="agent-listing-city">City</label>
+              <input id="agent-listing-city" v-model="newListing.city" class="input" maxlength="100" placeholder="Butuan City" :aria-invalid="!!listingFieldErrors.city" />
+              <p v-if="listingFieldErrors.city" class="err" role="alert">{{ listingFieldErrors.city }}</p>
+            </div>
+            <div class="form-row">
+              <label for="agent-listing-province">Province</label>
+              <input id="agent-listing-province" v-model="newListing.province" class="input" maxlength="100" :aria-invalid="!!listingFieldErrors.province" />
+              <p v-if="listingFieldErrors.province" class="err" role="alert">{{ listingFieldErrors.province }}</p>
+            </div>
+            <div class="form-row">
+              <label for="agent-listing-type">Property type</label>
+              <select id="agent-listing-type" v-model.number="newListing.typeId" class="input" :aria-invalid="!!listingFieldErrors.typeId">
                 <option :value="0" disabled>Select a type</option>
                 <option v-for="type in propertyStore.propertyTypes" :key="type.id" :value="type.id">{{ type.name }}</option>
               </select>
+              <p v-if="listingFieldErrors.typeId" class="err" role="alert">{{ listingFieldErrors.typeId }}</p>
             </div>
             <div class="form-row">
-              <label>Sale or rent</label>
-              <select v-model="newListing.listingType" class="input">
+              <label for="agent-listing-kind">Sale or rent</label>
+              <select id="agent-listing-kind" v-model="newListing.listingType" class="input">
                 <option value="sale">For sale</option>
                 <option value="rent">For rent</option>
               </select>
             </div>
             <div class="form-row">
-              <label>Price (PHP)</label>
-              <FormattedNumberInput v-model="newListing.price" class="input" placeholder="e.g. 5,800,000" required />
+              <label for="agent-listing-price">Price (PHP)</label>
+              <input id="agent-listing-price" v-model="newListing.price" type="number" step="0.01" class="input" placeholder="e.g. 5800000" :aria-invalid="!!listingFieldErrors.price" />
+              <p v-if="listingFieldErrors.price" class="err" role="alert">{{ listingFieldErrors.price }}</p>
             </div>
             <div class="form-row">
-              <label>Location shown on listing</label>
-              <input v-model="newListing.location" class="input" maxlength="100" placeholder="e.g. Libertad" />
+              <label for="agent-listing-location">Location shown on listing</label>
+              <input id="agent-listing-location" v-model="newListing.location" class="input" maxlength="100" placeholder="e.g. Libertad" />
             </div>
             <div class="form-row">
-              <label>Bedrooms / Baths / Floor Area (optional)</label>
-              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
-                <input v-model.number="newListing.beds" type="number" min="0" max="50" class="input" placeholder="Beds" />
-                <input v-model.number="newListing.baths" type="number" min="0" max="50" class="input" placeholder="Baths" />
-                <input v-model="newListing.sqm" type="number" min="1" class="input" placeholder="Area (sqm)" />
+              <label for="agent-listing-reservation-fee">Reservation fee (optional, PHP)</label>
+              <input id="agent-listing-reservation-fee" v-model="newListing.reservationFee" type="number" min="0" step="0.01" class="input" :aria-invalid="!!listingFieldErrors.reservationFee" />
+              <p v-if="listingFieldErrors.reservationFee" class="err" role="alert">{{ listingFieldErrors.reservationFee }}</p>
+            </div>
+            <div class="form-row">
+              <label>Bedrooms / Baths / Floor area / Lot area</label>
+              <div class="ws-listing-number-fields">
+                <input v-model.number="newListing.beds" type="number" min="0" max="50" class="input" placeholder="Beds" aria-label="Bedrooms" :aria-invalid="!!listingFieldErrors.beds" />
+                <input v-model.number="newListing.baths" type="number" min="0" max="50" step="0.1" class="input" placeholder="Baths" aria-label="Bathrooms" :aria-invalid="!!listingFieldErrors.baths" />
+                <input v-model="newListing.sqm" type="number" min="1" step="0.01" class="input" placeholder="Floor sqm" />
+                <input v-model="newListing.lotSqm" type="number" min="1" step="0.01" class="input" placeholder="Lot sqm" />
               </div>
+              <p v-if="listingFieldErrors.beds" class="err" role="alert">{{ listingFieldErrors.beds }}</p>
+              <p v-if="listingFieldErrors.baths" class="err" role="alert">{{ listingFieldErrors.baths }}</p>
+              <p v-if="listingFieldErrors.sqm" class="err" role="alert">{{ listingFieldErrors.sqm }}</p>
+              <p v-if="listingFieldErrors.lotSqm" class="err" role="alert">{{ listingFieldErrors.lotSqm }}</p>
+            </div>
+            <div class="form-row">
+              <label for="agent-listing-hoa">HOA dues per sqm (optional, PHP)</label>
+              <input id="agent-listing-hoa" v-model="newListing.hoa" type="number" min="0" step="0.01" class="input" :aria-invalid="!!listingFieldErrors.hoa" />
+              <p v-if="listingFieldErrors.hoa" class="err" role="alert">{{ listingFieldErrors.hoa }}</p>
+            </div>
+            <div class="form-row">
+              <label for="agent-listing-tagline">Listing tagline (optional)</label>
+              <input id="agent-listing-tagline" v-model="newListing.tagline" class="input" maxlength="60" placeholder="e.g. Corner unit" />
+            </div>
+            <div class="form-row">
+              <label for="agent-listing-badge">Photo badge (optional)</label>
+              <input id="agent-listing-badge" v-model="newListing.badge" class="input" maxlength="60" placeholder="e.g. Furnished" />
             </div>
             <div class="form-row" style="grid-column:1/-1">
-              <label>Description</label>
-              <textarea v-model="newListing.description" class="input" rows="4" maxlength="5000" minlength="20" placeholder="Describe the property's features, condition, and location." required />
+              <label for="agent-listing-description">Description</label>
+              <textarea id="agent-listing-description" v-model="newListing.description" class="input" rows="4" maxlength="5000" placeholder="Describe the property's features, condition, and location." :aria-invalid="!!listingFieldErrors.description" />
+              <p v-if="listingFieldErrors.description" class="err" role="alert">{{ listingFieldErrors.description }}</p>
+            </div>
+            <div class="form-row" style="grid-column:1/-1">
+              <label>Development</label>
+              <label style="display:flex;align-items:center;gap:8px;font-weight:500">
+                <input v-model="newListing.isNewDevelopment" type="checkbox" />
+                This listing belongs to a new development
+              </label>
+              <template v-if="newListing.isNewDevelopment">
+                <select v-model.number="newListing.developmentId" class="input" :aria-invalid="!!listingFieldErrors.developmentId">
+                  <option :value="0" disabled>Select a development</option>
+                  <option v-for="development in propertyStore.developments" :key="development.id" :value="development.id">{{ development.name }}</option>
+                </select>
+                <p v-if="listingFieldErrors.developmentId" class="err" role="alert">{{ listingFieldErrors.developmentId }}</p>
+                <select v-model="newListing.turnoverStage" class="input" aria-label="Development turnover stage">
+                  <option value="pre_selling">Pre-selling</option>
+                  <option value="ready_for_occupancy">Ready for occupancy</option>
+                </select>
+              </template>
+              <select v-else v-model="newListing.turnoverStage" class="input" aria-label="Property stage">
+                <option value="resale">Resale</option>
+                <option value="pre_selling">Pre-selling</option>
+                <option value="ready_for_occupancy">Ready for occupancy</option>
+              </select>
+            </div>
+            <div class="form-row" style="grid-column:1/-1">
+              <label>Amenities</label>
+              <div v-if="propertyStore.amenities.length" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px">
+                <label v-for="amenity in propertyStore.amenities" :key="amenity.id" style="display:flex;align-items:center;gap:8px;font-weight:500">
+                  <input v-model="newListing.amenityIds" type="checkbox" :value="amenity.id" />
+                  {{ amenity.name }}
+                </label>
+              </div>
+              <p v-else class="x-muted">No amenities are available. Refresh the page or contact an administrator.</p>
+            </div>
+            <div class="form-row" style="grid-column:1/-1">
+              <label for="agent-listing-photos">Listing photos (up to 15, JPG/PNG/WebP, 5 MB each)</label>
+              <input
+                id="agent-listing-photos"
+                ref="photoInput"
+                type="file"
+                class="input"
+                accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                multiple
+                :disabled="(editingListing?.imageRecords?.length || 0) + selectedListingPhotos.length >= 15"
+                @change="setListingPhotos"
+              />
+              <p v-if="selectedListingPhotos.length" class="x-muted">{{ selectedListingPhotos.length }} photo(s) selected to upload when saved.</p>
+              <p v-if="listingPhotosError" class="err" role="alert">{{ listingPhotosError }}</p>
+            </div>
+            <div v-if="editingListing" class="form-row" style="grid-column:1/-1">
+              <label>Current photos ({{ editingListing.imageRecords?.length || 0 }}/15)</label>
+              <div v-if="editingListing.imageRecords?.length" style="display:grid;gap:12px">
+                <div v-for="(image, index) in [...editingListing.imageRecords].sort((a, b) => a.sortOrder - b.sortOrder)" :key="image.id" class="ws-listing-image-row">
+                  <img :src="image.imageUrl" :alt="image.caption || `Listing photo ${index + 1}`" style="width:120px;height:90px;object-fit:cover;border-radius:7px" />
+                  <div style="display:grid;gap:8px;min-width:0">
+                    <span v-if="image.isPrimary" class="ws-badge ws-badge-green" style="width:max-content">Primary photo</span>
+                    <input v-model="imageCaptionDrafts[image.id]" class="input" maxlength="150" :aria-label="`Caption for photo ${index + 1}`" placeholder="Photo caption" />
+                    <div style="display:flex;gap:6px;flex-wrap:wrap">
+                      <button type="button" class="btn btn-ghost btn-sm" @click="saveImageCaption(editingListing.id, image)">Save caption</button>
+                      <button v-if="!image.isPrimary" type="button" class="btn btn-ghost btn-sm" @click="setPrimaryImage(editingListing.id, image)">Set primary</button>
+                      <button type="button" class="btn btn-ghost btn-sm" :disabled="index === 0" @click="moveListingImage(editingListing.id, image, -1)">Move up</button>
+                      <button type="button" class="btn btn-ghost btn-sm" :disabled="index === (editingListing.imageRecords?.length || 0) - 1" @click="moveListingImage(editingListing.id, image, 1)">Move down</button>
+                      <template v-if="imageDeleteConfirmId === image.id">
+                        <button type="button" class="btn btn-soft btn-sm" @click="deleteListingImage(editingListing.id, image)">Confirm delete</button>
+                        <button type="button" class="btn btn-ghost btn-sm" @click="imageDeleteConfirmId = null">Keep photo</button>
+                      </template>
+                      <button v-else type="button" class="btn btn-soft btn-sm" @click="imageDeleteConfirmId = image.id">Delete photo</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <p v-else class="x-muted">No photos have been uploaded for this listing yet.</p>
             </div>
             <div style="grid-column:1/-1;display:flex;justify-content:flex-end;gap:10px;margin-top:10px">
-              <button type="button" class="btn btn-ghost btn-sm" @click="showAddListingModal = false">Cancel</button>
-              <button type="submit" class="btn btn-navy btn-sm">Save Listing Draft</button>
+              <button type="button" class="btn btn-ghost btn-sm" :disabled="listingSaving" @click="showAddListingModal = false; clearListingForm()">Cancel</button>
+              <button type="submit" class="btn btn-navy btn-sm" :disabled="listingSaving">
+                <span v-if="listingSaving" class="spinner" />
+                <template v-else>{{ editingListingId ? 'Save Listing Changes' : 'Save Listing Draft' }}</template>
+              </button>
             </div>
           </form>
         </div>
@@ -704,11 +1145,11 @@ async function counterClientOffer(offer: ClientOffer) {
                 </span>
                 <h3 style="font-size:16px;color:var(--ink);font-weight:700;margin-top:4px">{{ l.title }}</h3>
                 <p style="font-size:12.5px;color:var(--muted)"><Icon name="pin" /> {{ l.location }} · {{ l.type }}</p>
+                <p v-if="l.moderationNote" class="x-muted" style="margin-top:5px">Admin note: {{ l.moderationNote }}</p>
               </div>
               <div class="ws-listing-price-tag">
                 {{ l.price }}
               </div>
-              <p v-if="!propertyStore.listingsError && !myListings.length" class="x-empty">You do not have any listings yet. Create a draft after your license is verified.</p>
             </div>
 
             <div class="ws-listing-specs">
@@ -720,13 +1161,34 @@ async function counterClientOffer(offer: ClientOffer) {
             </div>
 
             <div class="ws-listing-actions">
-              <button v-if="l.status === 'Draft'" class="btn btn-ghost btn-sm" @click="submitListing(l)">
+              <button v-if="l.status === 'Draft' || l.status === 'Needs Revision'" class="btn btn-ghost btn-sm" :disabled="!verified" @click="submitListing(l)">
                 Submit for review
               </button>
-              <span v-else class="x-muted">{{ l.status === 'Active' ? 'Published' : 'Awaiting admin action' }}</span>
+              <span v-else class="x-muted">{{ l.status === 'Active' ? 'Published' : l.status === 'Rejected' ? 'Rejected by admin' : 'Awaiting admin action' }}</span>
+              <button class="btn btn-ghost btn-sm" :disabled="!verified" @click="openEditListing(l.id)">Edit listing</button>
               <NuxtLink :to="`/property/${l.id}`" class="btn btn-navy btn-sm" target="_blank">
                 View on Site ↗
               </NuxtLink>
+              <div class="ws-listing-status-actions">
+                <label :for="`listing-status-${l.id}`" class="x-muted">Availability</label>
+                <select :id="`listing-status-${l.id}`" class="input" :value="l.availability" :disabled="updatingListingStatus === l.id || !verified" @change="updateAvailability(l, $event)">
+                  <option value="available">Available</option>
+                  <option value="reserved">Reserved</option>
+                  <option v-if="l.listingType === 'sale'" value="sold">Sold</option>
+                  <option v-else value="rented">Rented</option>
+                </select>
+                <span v-if="updatingListingStatus === l.id" class="x-muted" role="status">Saving…</span>
+              </div>
+              <div v-if="listingStatusErrors[l.id]" class="err" role="alert" style="flex-basis:100%">{{ listingStatusErrors[l.id] }}</div>
+              <template v-if="confirmingUnpublishId === l.id">
+                <span class="x-muted">Unpublish this listing?</span>
+                <button class="btn btn-soft btn-sm" :disabled="unpublishingListingId === l.id" @click="unpublishListing(l.id)">
+                  <span v-if="unpublishingListingId === l.id" class="spinner" />
+                  <template v-else>Confirm unpublish</template>
+                </button>
+                <button class="btn btn-ghost btn-sm" @click="confirmingUnpublishId = ''">Keep listing</button>
+              </template>
+              <button v-else class="btn btn-soft btn-sm" :disabled="!verified" @click="confirmingUnpublishId = l.id">Unpublish</button>
             </div>
           </div>
         </div>

@@ -8,7 +8,7 @@ useHead({
 
 const store = usePropertyStore()
 const route = useRoute()
-await store.load()
+await Promise.all([store.load(), store.loadStats()])
 const preset = computed(() => ({
   mode: route.query.mode === 'rent' ? 'rent' as const : 'sale' as const,
   type: route.query.type === 'commercial' ? 'commercial' : 'all'
@@ -19,12 +19,11 @@ const heroSrcset = unsplashSrcset(heroImage, [640, 960, 1280, 1920])
 const hide = (e: Event) => ((e.target as HTMLImageElement).style.visibility = 'hidden')
 
 // live numbers from the listing data (fallbacks while it loads)
-const sale = computed(() => store.items.filter(p => p.listing === 'sale'))
 const stats = computed(() => [
-  { v: String(store.items.length || '—'), l: 'Listings in Butuan' },
-  { v: String(new Set(store.items.map(p => p.location)).size || LOCATIONS.length), l: 'Neighborhoods' },
-  { v: sale.value.length ? pesoShort(Math.min(...sale.value.map(p => p.price))) : '—', l: 'Homes from' },
-  { v: String(new Set(store.items.map(p => p.type)).size || 4), l: 'Property types' }
+  { v: store.stats ? String(store.stats.activeListings) : '—', l: 'Listings in Butuan' },
+  { v: store.stats ? String(store.stats.neighborhoods) : '—', l: 'Neighborhoods' },
+  { v: store.stats ? pesoShort(store.stats.startingPrice) : '—', l: 'Homes from' },
+  { v: store.stats ? String(store.stats.propertyTypes) : '—', l: 'Property types' }
 ])
 
 const areas = [
@@ -55,6 +54,10 @@ function pickArea(name: string) {
         <p class="ph-eyebrow">Butuan City · Agusan del Norte</p>
         <h1>Find your home in Butuan City.</h1>
         <p>Houses, condominiums, lots and commercial spaces across Butuan’s most sought-after neighborhoods — listed by PRC-verified local agents.</p>
+        <p v-if="store.statsError" class="intro-stats-error" role="alert">
+          Live property statistics are unavailable.
+          <button type="button" class="ws-link-btn" :disabled="store.statsLoading" @click="store.loadStats">Retry</button>
+        </p>
         <dl class="home-stats">
           <div v-for="s in stats" :key="s.l"><dt>{{ s.l }}</dt><dd>{{ s.v }}</dd></div>
         </dl>

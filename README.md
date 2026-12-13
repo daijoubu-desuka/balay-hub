@@ -16,10 +16,13 @@ npm install
 npm run dev        # http://localhost:3000
 npm run build      # production build
 npm run generate   # static site (for Netlify / Vercel / GitHub Pages)
-npm test           # focused financing and notification tests (Node 22.6+)
+npm test           # focused frontend tests (Node 22.6+)
 ```
 
-Node 20 or newer is recommended.
+Node 20 or newer is supported for the app; `npm test` requires Node 22.6 or newer for native TypeScript stripping.
+The validation workflow runs `npm test` and `npm run generate` with Node 22 on pushes and pull requests
+targeting `main`. Browser end-to-end and Postman checks still require a separately configured test
+environment and are not included in CI.
 
 Set `NUXT_PUBLIC_API_BASE` to override the API base URL. The default is the BahayHub Render API URL above.
 Use registered accounts through `/login` or `/signup`; demo accounts are no longer used.
@@ -67,6 +70,31 @@ as an inquiry and routed to the listing team, not as a separate financing record
 contract does not expose a dedicated financing-estimate endpoint. Estimates are informational only,
 are not based on credit checks, and do not imply approval or legally binding financial advice.
 
+## Reservation requests
+
+Clients can request a reservation from an available property page and review or cancel requests in
+`/account#reservations`. The frontend uses `POST /properties/:id/reservations`, `GET /reservations`,
+and `PATCH /reservations/:id`; it does not collect or process reservation payments. Only an agent
+confirmation changes the listing to reserved. Opening or refreshing the account reservation list
+fetches server state, which also lets the API apply its lazy expiry behavior and return expired
+requests. Duplicate pending requests are rejected by the API, and cancelling a pending request leaves
+the listing available. An agent or admin confirmation changes the listing to reserved.
+
+## Agent listing management
+
+Verified agents can create listing drafts, edit their properties, select property types and amenities,
+link new-development projects, submit drafts or requested revisions for admin review, and update
+availability. Listings remain unpublished until approved. Agents can also unpublish their own listings.
+The interface uses the authenticated property endpoints (`/properties`, `/properties/:id`,
+`/properties/:id/submit`, `/properties/:id/status`, `/properties/:id/amenities`) and relies on the API
+to enforce ownership and valid status transitions.
+
+Listing photos are uploaded as multipart `file` fields and managed through the property image endpoints.
+The UI validates JPG, PNG, and WebP file signatures and enforces the API's 5 MB per-photo and 15-photo
+limits before upload. Captions, primary-photo selection, ordering, and removal are saved to the API;
+failed requests are surfaced so partially completed uploads can be retried. API validation details are
+shown alongside the relevant form fields. Server-side validation remains authoritative.
+
 ## Live notifications
 
 The authenticated notification bell requests a short-lived, single-use ticket from `POST /events/ticket`
@@ -89,6 +117,8 @@ flows as a complete backend feature.
 
 ## Notes
 
-- Login and signup are a mock for the midterm. Passwords are hashed with SHA-256 in the browser, which is
-  not real security. Real authentication comes with the backend in the final.
+- Login, signup, token refresh, and logout use the BahayHub API. Access and refresh tokens are kept in
+  `sessionStorage` and sent through API headers or request bodies; they are not added to URLs.
+- Owner advertising requests are a browser-local demo because the API does not expose an owner-submission
+  endpoint. They are explicitly marked as unsent and should not be treated as a live request workflow.
 - Inter loads from Google Fonts.

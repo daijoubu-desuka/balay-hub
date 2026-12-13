@@ -7,11 +7,36 @@ export interface Property {
   stage: string; status: 'available' | 'reserved' | 'sold' | 'rented'; hoa: number; development: boolean
   badge: string; tag: string; note: string | null; features: string[]
   agent: { id: string; name: string; initials: string; prcVerified: boolean }; images: string[]; description: string; cta: string | null
+  imageRecords?: PropertyImageRecord[]
+  address?: PropertyAddress
+  typeId?: number
+  amenityIds?: number[]
+  developmentId?: number | null
+  turnoverStage?: 'pre_selling' | 'ready_for_occupancy' | 'resale' | null
+  reservationFee?: number | null
   moderationStatus?: string
   moderationNote?: string | null
   views?: number
   inquiries?: number
   createdAt?: string
+}
+
+export interface PropertyImageRecord {
+  id: number
+  propertyId: number
+  imageUrl: string
+  caption: string | null
+  isPrimary: boolean
+  sortOrder: number
+}
+
+export interface PropertyAddress {
+  street: string
+  barangay: string | null
+  locality: string | null
+  city: string
+  province: string
+  postalCode?: string
 }
 export interface Appointment {
   id: number
@@ -73,10 +98,13 @@ interface ApiProperty {
   location: string
   isFavorite?: boolean
   agent: { id: number | string; name: string; initials?: string; prcVerified?: boolean }
-  type: { key: string; name: string }
-  amenities: { name: string }[]
+  type: { id?: number; key: string; name: string }
+  amenities: { id: number; name: string }[]
   primaryImageUrl?: string | null
-  images: { imageUrl: string }[]
+  images: PropertyImageRecord[]
+  address?: PropertyAddress
+  reservationFee?: number | null
+  developmentId?: number | null
   moderationStatus?: string
   moderationNote?: string | null
   viewCount?: number
@@ -90,8 +118,51 @@ export interface PropertyType {
   key: string
 }
 
+export interface PropertyAmenity {
+  id: number
+  name: string
+}
+
+export interface PropertyDevelopment {
+  id: number
+  name: string
+  stage: 'pre_selling' | 'ready_for_occupancy'
+}
+
+export interface PropertyStats {
+  activeListings: number
+  forSale: number
+  forRent: number
+  neighborhoods: number
+  startingPrice: number
+  startingRent: number
+  propertyTypes: number
+  commercialCount: number
+  developments: number
+  verifiedAgents: number
+}
+
+const imageFromApi = (image: PropertyImageRecord): PropertyImageRecord => ({
+  id: image.id,
+  propertyId: image.propertyId,
+  imageUrl: image.imageUrl,
+  caption: image.caption,
+  isPrimary: image.isPrimary,
+  sortOrder: image.sortOrder
+})
+
+const withImageRecords = (property: Property, imageRecords: PropertyImageRecord[]): Property => {
+  const sorted = [...imageRecords].sort((a, b) => a.sortOrder - b.sortOrder)
+  return {
+    ...property,
+    imageRecords: sorted,
+    images: sorted.map(image => image.imageUrl)
+  }
+}
+
 const mapProperty = (property: ApiProperty): Property => {
-  const imageList = property.images.map(image => image.imageUrl).filter(Boolean)
+  const imageRecords = (property.images || []).map(imageFromApi).sort((a, b) => a.sortOrder - b.sortOrder)
+  const imageList = imageRecords.map(image => image.imageUrl).filter(Boolean)
   if (!imageList.length && property.primaryImageUrl) imageList.push(property.primaryImageUrl)
   const stage = property.turnoverStage === 'pre_selling'
     ? 'pre-selling'
@@ -111,6 +182,7 @@ const mapProperty = (property: ApiProperty): Property => {
     sqm: property.floorAreaSqm ?? 0,
     lot: property.lotAreaSqm ?? null,
     stage,
+    turnoverStage: property.turnoverStage,
     status: property.status,
     hoa: property.hoaDuesPerSqm ?? 0,
     development: property.isNewDevelopment,
@@ -118,6 +190,7 @@ const mapProperty = (property: ApiProperty): Property => {
     tag: property.tagline || '',
     note: null,
     features: property.amenities.map(amenity => amenity.name),
+    amenityIds: property.amenities.map(amenity => amenity.id),
     agent: {
       id: String(property.agent.id),
       name: property.agent.name,
@@ -125,8 +198,13 @@ const mapProperty = (property: ApiProperty): Property => {
       prcVerified: !!property.agent.prcVerified
     },
     images: imageList,
+    imageRecords,
     description: property.description,
     cta: null,
+    address: property.address,
+    typeId: property.typeId ?? property.type.id,
+    developmentId: property.developmentId,
+    reservationFee: property.reservationFee,
     moderationStatus: property.moderationStatus,
     moderationNote: property.moderationNote,
     views: property.viewCount ?? 0,
@@ -162,11 +240,17 @@ export const usePropertyStore = defineStore('properties', {
     myListings: [] as Property[],
     reviewQueue: [] as Property[],
     propertyTypes: [] as PropertyType[],
+    amenities: [] as PropertyAmenity[],
+    developments: [] as PropertyDevelopment[],
+    catalogError: '',
     listingsError: '',
     reviewQueueError: '',
     loaded: false,
     loading: false,
     error: '' as string,
+    stats: null as PropertyStats | null,
+    statsLoading: false,
+    statsError: '',
     filters: freshFilters(),
     preset: { mode: 'sale' as 'sale' | 'rent', type: 'all', developmentOnly: false },
     sort: 'price-desc',
@@ -253,6 +337,18 @@ export const usePropertyStore = defineStore('properties', {
         this.loading = false
       }
     },
+    async loadStats() {
+      if (this.stats || this.statsLoading || import.meta.server) return
+      this.statsLoading = true
+      this.statsError = ''
+      try {
+        this.stats = await apiRequest<PropertyStats>('/properties/stats')
+      } catch (error) {
+        this.statsError = error instanceof Error ? error.message : 'Live property statistics could not be loaded.'
+      } finally {
+        this.statsLoading = false
+      }
+    },
     async loadMine(token: string) {
       if (!token || import.meta.server) return
       this.listingsError = ''
@@ -285,6 +381,19 @@ export const usePropertyStore = defineStore('properties', {
       if (!token || import.meta.server || this.propertyTypes.length) return
       this.propertyTypes = await apiRequest<PropertyType[]>('/property-types', { token })
     },
+    async loadAmenities(token: string) {
+      if (!token || import.meta.server || this.amenities.length) return
+      this.amenities = await apiRequest<PropertyAmenity[]>('/amenities', { token })
+    },
+    async loadDevelopments(token: string) {
+      if (!token || import.meta.server || this.developments.length) return
+      const developments = await apiRequestAllPages<PropertyDevelopment>(
+        page => `/developments?limit=50&page=${page}`,
+        { token },
+        50
+      )
+      this.developments = developments
+    },
     async createListing(input: {
       title: string
       description: string
@@ -293,14 +402,134 @@ export const usePropertyStore = defineStore('properties', {
       typeId: number
       bedrooms: number
       bathrooms: number
-      floorAreaSqm?: number
-      address: { street: string; barangay: string; locality?: string; city?: string; province?: string }
+      floorAreaSqm?: number | null
+      lotAreaSqm?: number | null
+      reservationFee?: number | null
+      isNewDevelopment?: boolean
+      developmentId?: number | null
+      turnoverStage?: 'pre_selling' | 'ready_for_occupancy' | 'resale'
+      hoaDuesPerSqm?: number | null
+      tagline?: string
+      badge?: string
+      address: { street: string; barangay: string; locality?: string; city: string; province: string }
       saveAsDraft: boolean
     }, token: string) {
       const property = await apiRequest<ApiProperty>('/properties', { method: 'POST', token, body: input })
       const mapped = mapProperty(property)
       this.myListings.unshift(mapped)
       return mapped
+    },
+    async updateListing(id: string, input: {
+      title: string
+      description: string
+      price: number
+      listingType: 'sale' | 'rent'
+      typeId: number
+      bedrooms: number
+      bathrooms: number
+      floorAreaSqm?: number | null
+      lotAreaSqm?: number | null
+      reservationFee?: number | null
+      isNewDevelopment?: boolean
+      developmentId?: number | null
+      turnoverStage?: 'pre_selling' | 'ready_for_occupancy' | 'resale'
+      hoaDuesPerSqm?: number | null
+      tagline?: string
+      badge?: string
+      address: { street: string; barangay: string; locality?: string; city: string; province: string }
+    }, token: string) {
+      const property = await apiRequest<ApiProperty>(`/properties/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        token,
+        body: input
+      })
+      const mapped = mapProperty(property)
+      this.replaceListing(mapped)
+      return mapped
+    },
+    async updateListingAmenities(id: string, amenityIds: number[], token: string) {
+      const property = await apiRequest<ApiProperty>(`/properties/${encodeURIComponent(id)}/amenities`, {
+        method: 'PUT',
+        token,
+        body: { amenityIds }
+      })
+      const mapped = mapProperty(property)
+      this.replaceListing(mapped)
+      return mapped
+    },
+    async uploadListingImage(id: string, file: File, caption: string, sortOrder: number, isPrimary: boolean, token: string) {
+      const body = new FormData()
+      body.append('file', file)
+      body.append('caption', caption)
+      body.append('sortOrder', String(sortOrder))
+      body.append('isPrimary', String(isPrimary))
+      const image = await apiRequest<PropertyImageRecord>(`/properties/${encodeURIComponent(id)}/images`, {
+        method: 'POST',
+        token,
+        body
+      })
+      this.updateImageInListings(id, image)
+      return image
+    },
+    async updateListingImage(id: string, imageId: number, changes: { caption?: string; sortOrder?: number; isPrimary?: boolean }, token: string) {
+      const image = await apiRequest<PropertyImageRecord>(`/properties/${encodeURIComponent(id)}/images/${imageId}`, {
+        method: 'PATCH',
+        token,
+        body: changes
+      })
+      this.updateImageInListings(id, image)
+      return image
+    },
+    async deleteListingImage(id: string, imageId: number, token: string) {
+      await apiRequest<void>(`/properties/${encodeURIComponent(id)}/images/${imageId}`, {
+        method: 'DELETE',
+        token
+      })
+      for (const list of [this.myListings, this.items, this.reviewQueue]) {
+        const index = list.findIndex(item => item.id === id)
+        if (index < 0) continue
+        const current = list[index]
+        const remaining = (current.imageRecords || []).filter(image => image.id !== imageId)
+        list.splice(index, 1, withImageRecords(current, remaining))
+      }
+    },
+    async updateListingStatus(id: string, status: Property['status'], token: string) {
+      const property = await apiRequest<ApiProperty>(`/properties/${encodeURIComponent(id)}/status`, {
+        method: 'PATCH',
+        token,
+        body: { status }
+      })
+      const mapped = mapProperty(property)
+      this.replaceListing(mapped)
+      return mapped
+    },
+    async unpublishListing(id: string, token: string) {
+      await apiRequest<void>(`/properties/${encodeURIComponent(id)}`, { method: 'DELETE', token })
+      this.myListings = this.myListings.filter(property => property.id !== id)
+      this.items = this.items.filter(property => property.id !== id)
+      this.reviewQueue = this.reviewQueue.filter(property => property.id !== id)
+      this.favorites = this.favorites.filter(property => property.id !== id)
+      this.saved = this.saved.filter(savedId => savedId !== id)
+    },
+    replaceListing(property: Property) {
+      for (const list of [this.myListings, this.items, this.reviewQueue, this.favorites]) {
+        const index = list.findIndex(item => item.id === property.id)
+        if (index >= 0) list.splice(index, 1, property)
+      }
+    },
+    updateImageInListings(id: string, image: PropertyImageRecord) {
+      const normalizedImage = imageFromApi(image)
+      for (const list of [this.myListings, this.items, this.reviewQueue]) {
+        const index = list.findIndex(item => item.id === id)
+        if (index < 0) continue
+        const current = list[index]
+        let records = current.imageRecords || []
+        if (normalizedImage.isPrimary) {
+          records = records.map(record => ({ ...record, isPrimary: false }))
+        }
+        records = [...records.filter(record => record.id !== normalizedImage.id), normalizedImage]
+        list.splice(index, 1, withImageRecords(current, records))
+      }
     },
     async submitListing(id: string, token: string) {
       await apiRequest(`/properties/${encodeURIComponent(id)}/submit`, { method: 'POST', token })

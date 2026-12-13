@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ClientRequest } from '~/stores/requests'
 import type { OwnerListingStatus } from '~/stores/owner-listings'
+import type { User } from '~/stores/auth'
 import { apiRequest } from '~/utils/api'
 
 definePageMeta({ middleware: 'auth', ssr: false })
@@ -29,6 +30,7 @@ watch(() => auth.user, u => {
 
 const tabs = [
   { id: 'overview',       label: 'Overview' },
+  { id: 'users',          label: 'Users' },
   { id: 'client-reqs',   label: 'Client requests' },
   { id: 'agents',         label: 'Agents' },
   { id: 'listing-review', label: 'Listing review' },
@@ -55,6 +57,7 @@ watch(activeTab, t => {
 }, { immediate: true })
 
 const HERO: Record<string, [string, string]> = {
+  users: ['Manage user accounts.', 'Review client and agent accounts and handle password recovery.'],
   payments: ['Keep every sale on record.', 'Log every payment, update its status, and track the 10% commission.'],
   commission: ['Keep every sale on record.', 'See what each agent has earned from paid sales and rentals.'],
   analytics: ['Sales analytics', 'Paid sales, commission, and closed deals across every agent.'],
@@ -133,6 +136,33 @@ const agentsList = computed<RegisteredAgent[]>(() => auth.users
       rating: publicProfile?.reviewCount ? `${publicProfile.rating.toFixed(1)} (${publicProfile.reviewCount})` : 'Not rated'
     }
   }))
+
+const manageableUsers = computed(() => auth.users.filter(user => user.role !== 'admin'))
+const pendingPasswordResetId = ref('')
+const resettingUserId = ref('')
+const issuedTemporaryPassword = ref<{ name: string; value: string } | null>(null)
+watch(activeTab, tab => {
+  if (tab !== 'users') {
+    pendingPasswordResetId.value = ''
+    issuedTemporaryPassword.value = null
+  }
+})
+
+async function resetUserPassword(user: User) {
+  if (resettingUserId.value) return
+  resettingUserId.value = user.id
+  issuedTemporaryPassword.value = null
+  try {
+    const value = await auth.issueTemporaryPassword(user.id)
+    issuedTemporaryPassword.value = { name: user.name, value }
+    pendingPasswordResetId.value = ''
+    ui.toast(`Temporary password issued for ${user.name}.`, 'success')
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'The temporary password could not be issued.', 'error')
+  } finally {
+    resettingUserId.value = ''
+  }
+}
 
 const showAddAgentModal = ref(false)
 const newAgentForm = reactive({
@@ -729,6 +759,57 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
         </div>
       </section>
 
+      <!-- ================= TAB: USERS ================= -->
+      <section v-else-if="activeTab === 'users'" class="ws-panel-fade">
+        <div class="ws-section-header-row">
+          <div>
+            <p class="ws-section-eyebrow">Account management</p>
+            <h2 class="ws-section-title">Users ({{ manageableUsers.length }})</h2>
+            <p class="ws-section-sub">Issue a one-time temporary password when a client or agent needs account recovery.</p>
+          </div>
+        </div>
+
+        <div v-if="issuedTemporaryPassword" class="alert success" role="status" style="margin-bottom:16px">
+          <div style="flex:1">
+            <b>Temporary password for {{ issuedTemporaryPassword.name }}</b>
+            <p style="margin-top:4px">Shown once. Share it securely; the user can sign in and change it from their profile.</p>
+            <code style="display:inline-block;margin-top:8px;padding:8px 10px;background:#fff;border-radius:8px;user-select:all">{{ issuedTemporaryPassword.value }}</code>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" @click="issuedTemporaryPassword = null">Dismiss</button>
+        </div>
+
+        <p v-if="auth.usersError" class="err" role="alert">{{ auth.usersError }}</p>
+        <p v-else-if="!auth.usersLoaded" class="x-muted" aria-live="polite">Loading user accounts…</p>
+        <p v-else-if="!manageableUsers.length" class="x-empty">No client or agent accounts are available.</p>
+        <div v-else class="x-rows">
+          <div v-for="user in manageableUsers" :key="user.id" class="x-row">
+            <div class="x-row-main">
+              <b>{{ user.name }}</b>
+              <p class="x-muted">{{ user.email }} · {{ user.status || 'Active' }}</p>
+            </div>
+            <div class="x-row-side">
+              <span class="x-pill">{{ user.role }}</span>
+              <button
+                v-if="pendingPasswordResetId !== user.id"
+                type="button"
+                class="btn btn-ghost btn-sm"
+                :disabled="!!resettingUserId"
+                @click="pendingPasswordResetId = user.id; issuedTemporaryPassword = null"
+              >
+                Reset password
+              </button>
+              <div v-else style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <span class="x-muted">This signs out the user’s existing sessions.</span>
+                <button type="button" class="btn btn-navy btn-sm" :disabled="!!resettingUserId" @click="resetUserPassword(user)">
+                  {{ resettingUserId === user.id ? 'Issuing…' : 'Confirm reset' }}
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm" :disabled="!!resettingUserId" @click="pendingPasswordResetId = ''">Cancel</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- ================= TAB: AGENTS ================= -->
       <section v-else-if="activeTab === 'agents'" class="ws-panel-fade">
         <div class="ws-section-header-row">
@@ -753,7 +834,7 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
             </div>
             <div class="form-row">
               <label>Email Address</label>
-              <input v-model="newAgentForm.email" type="email" class="input" placeholder="daniel@bahayhub.test" required />
+              <input v-model="newAgentForm.email" type="email" class="input" placeholder="agent@example.com" required />
             </div>
             <div class="form-row">
               <label>Phone Number</label>
@@ -844,7 +925,7 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
             <div>
               <p class="ws-section-eyebrow">Owner applications</p>
               <h3 class="ws-card-title">Property advertising requests ({{ ownerListingStore.items.length }})</h3>
-              <p class="ws-section-sub">Contact the owner and verify their authority to advertise. Approval here does not publish the property.</p>
+              <p class="ws-section-sub">Browser-local demo data only; these requests are not sent to the API or shared across devices. Approval here does not publish the property.</p>
             </div>
             <p v-if="propertyStore.reviewQueueError" class="err" role="alert">{{ propertyStore.reviewQueueError }}</p>
           </div>

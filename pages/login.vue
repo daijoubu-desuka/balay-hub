@@ -15,6 +15,11 @@ const touched = reactive({ email: false, password: false })
 const showPw = ref(false)
 const loading = ref(false)
 const serverError = ref('')
+const forgotOpen = ref(false)
+const resetEmail = ref('')
+const resetLoading = ref(false)
+const resetMessage = ref('')
+const resetError = ref('')
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 const errors = computed(() => ({
@@ -39,6 +44,25 @@ async function submit() {
   ui.toast(`Welcome back! Signed in as ${role.value}.`, 'success')
   const dest = role.value === 'agent' ? '/agent' : role.value === 'admin' ? '/admin' : '/'
   router.push((route.query.redirect as string) || dest)
+}
+
+async function requestPasswordReset() {
+  resetMessage.value = ''
+  resetError.value = ''
+  if (!isEmail(resetEmail.value)) {
+    resetError.value = 'Enter a valid email address.'
+    return
+  }
+  if (resetLoading.value) return
+  resetLoading.value = true
+  try {
+    const result = await auth.requestPasswordReset(resetEmail.value)
+    resetMessage.value = result.message
+  } catch (error) {
+    resetError.value = error instanceof Error ? error.message : 'The password reset request could not be sent.'
+  } finally {
+    resetLoading.value = false
+  }
 }
 </script>
 
@@ -92,9 +116,16 @@ async function submit() {
       </form>
 
       <div class="row-between">
-        <button type="button" @click="ui.toast('Password reset is not connected in this version.')">Forgot password?</button>
+        <button type="button" @click="forgotOpen = !forgotOpen; resetEmail = form.email; resetMessage = ''; resetError = ''">Forgot password?</button>
         <NuxtLink v-if="role !== 'admin'" :to="{ path: '/signup', query: { role } }">Create a {{ cap(role) }} profile</NuxtLink>
       </div>
+      <form v-if="forgotOpen" class="form-row" style="margin-top:12px" @submit.prevent="requestPasswordReset">
+        <label for="reset-email">Email for password reset</label>
+        <input id="reset-email" v-model="resetEmail" type="email" class="input" autocomplete="email" :aria-invalid="!!resetError" />
+        <p v-if="resetError" class="err" role="alert">{{ resetError }}</p>
+        <p v-if="resetMessage" class="x-muted" role="status">{{ resetMessage }}</p>
+        <button class="btn btn-ghost btn-sm" :disabled="resetLoading">{{ resetLoading ? 'Sending…' : 'Request password reset' }}</button>
+      </form>
 
       <div class="role-cards" role="group" aria-label="Choose workspace">
         <button type="button" :aria-pressed="role === 'client'" @click="role = 'client'">

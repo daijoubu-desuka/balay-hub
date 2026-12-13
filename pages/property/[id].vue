@@ -8,6 +8,7 @@ const store = usePropertyStore()
 const auth = useAuthStore()
 const ui = useUiStore()
 const idChecks = useIdCheckStore()
+const reservationStore = useReservationStore()
 await store.load()
 
 const p = computed(() => store.byId(String(route.params.id)))
@@ -28,6 +29,12 @@ const creds = useCredentialStore()
 const agentVerified = computed(() => !!p.value && (p.value.agent.prcVerified || creds.isVerifiedName(p.value.agent.name)))
 const saved = computed(() => !!p.value && store.saved.includes(p.value.id))
 const showOfferForm = ref(false)
+const requestingReservation = ref(false)
+const reservationError = ref('')
+const hasPendingReservation = computed(() => !!p.value && reservationStore.hasPendingForProperty(p.value.id))
+onMounted(() => {
+  if (auth.user?.role === 'client' && auth.accessToken) void reservationStore.load(auth.accessToken)
+})
 function messageListingAgent() {
   const property = p.value
   if (!property) return
@@ -35,6 +42,28 @@ function messageListingAgent() {
     { id: property.id, title: property.title },
     { id: property.agent.id, name: property.agent.name, role: 'agent' }
   )
+}
+async function requestReservation() {
+  if (!auth.user || auth.user.role !== 'client') {
+    ui.toast('Sign in to a client account to request a reservation.', 'error')
+    router.push({ path: '/login', query: { role: 'client', redirect: route.fullPath } })
+    return
+  }
+  if (!p.value || requestingReservation.value) return
+  if (hasPendingReservation.value) {
+    reservationError.value = 'You already have an open request for this listing.'
+    return
+  }
+  requestingReservation.value = true
+  reservationError.value = ''
+  try {
+    await reservationStore.request(p.value.id, auth.accessToken)
+    ui.toast('Your reservation request was sent. It is not confirmed until the listing agent or an admin responds.', 'success')
+  } catch (error) {
+    reservationError.value = error instanceof Error ? error.message : 'The reservation request could not be sent.'
+  } finally {
+    requestingReservation.value = false
+  }
 }
 function startOffer() {
   if (!auth.user || auth.user.role !== 'client') {
@@ -151,6 +180,20 @@ async function share() {
               >
                 Make a {{ p.listing === 'rent' ? 'rental' : 'purchase' }} offer
               </button>
+            </ClientOnly>
+            <ClientOnly>
+              <div v-if="p.status === 'available' && auth.user?.role !== 'agent' && auth.user?.role !== 'admin'" style="margin-top:10px">
+                <p v-if="reservationError" class="err" role="alert" style="margin-bottom:8px">{{ reservationError }}</p>
+                <p v-if="hasPendingReservation" class="x-muted" role="status" style="margin-bottom:8px">
+                  You already have a pending reservation request for this listing.
+                  <NuxtLink to="/account#reservations">View request</NuxtLink>
+                </p>
+                <button v-else type="button" class="btn btn-ghost" style="width:100%;justify-content:center" :disabled="requestingReservation" @click="requestReservation">
+                  <span v-if="requestingReservation" class="spinner" />
+                  <template v-else>Request reservation</template>
+                </button>
+                <p class="x-muted" style="font-size:12px;margin-top:6px">No payment is taken here. The request remains pending until the listing agent or an admin responds.</p>
+              </div>
             </ClientOnly>
           </div>
           <div class="note-box"><Icon name="shield" /><div><b>Butuan City listings</b>Listing details only. Titles and contacts are not verified; agents with the PRC Verified badge had their license reviewed by an admin.</div></div>

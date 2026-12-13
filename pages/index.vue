@@ -7,9 +7,8 @@ useHead({
 })
 
 const store = usePropertyStore()
-await store.load()
 const directory = useAgentDirectoryStore()
-await directory.load()
+await Promise.all([store.load(), store.loadStats(), directory.load()])
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -39,9 +38,9 @@ const featured = computed(() => store.items.filter(p => p.status === 'available'
 const topAgents = computed(() => agents.value.filter(a => a.verified).slice(0, 3))
 const avgRating = computed(() => { const l = reviews.items; return l.length ? (l.reduce((n, r) => n + r.rating, 0) / l.length).toFixed(1) : '—' })
 const numbers = computed(() => [
-  { v: store.loaded ? String(store.items.length) : '—', l: 'Listings in Butuan' },
-  { v: directory.loaded ? String(agents.value.filter(a => a.verified).length) : '—', l: 'PRC-verified agents' },
-  { v: String(LOCATIONS.length), l: 'Neighborhoods covered' },
+  { v: store.stats ? String(store.stats.activeListings) : '—', l: 'Listings in Butuan' },
+  { v: store.stats ? String(store.stats.verifiedAgents) : '—', l: 'PRC-verified agents' },
+  { v: store.stats ? String(store.stats.neighborhoods) : '—', l: 'Neighborhoods covered' },
   { v: avgRating.value + ' ★', l: 'Average agent rating' }
 ])
 const initials = (n: string) => n.split(' ').filter(Boolean).slice(0, 2).map(p => p[0]).join('')
@@ -146,6 +145,10 @@ const agentSteps = [
           <div v-for="n in numbers" :key="n.l"><b>{{ n.v }}</b><span>{{ n.l }}</span></div>
           <template #fallback><div v-for="n in 4" :key="n"><b>&nbsp;</b><span>&nbsp;</span></div></template>
         </ClientOnly>
+        <p v-if="store.statsError" class="intro-stats-error" role="alert">
+          Live property statistics are unavailable.
+          <button type="button" class="ws-link-btn" :disabled="store.statsLoading" @click="store.loadStats">Retry</button>
+        </p>
       </div>
     </section>
 
