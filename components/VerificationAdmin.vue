@@ -74,8 +74,9 @@ const cls = (s: string) => (s === 'Verified' ? 'paid' : s === 'Pending review' ?
         <p><span class="x-pill" :class="cls(cur.status)">{{ cur.status }}</span></p>
         <div class="x-match" style="margin:14px 0">
           <IdCard :src="cur.licenseUrl" kind="prc" label="PRC license" />
-          <figure class="x-idcard"><img v-if="face(cur.agentId)" :src="face(cur.agentId)" :alt="`2x2 photo of ${cur.fullName}`" class="x-selfie" /><div v-else class="x-selfie x-noface">No photo</div><figcaption>2x2 photo · compare the face</figcaption></figure>
+          <figure class="x-idcard"><img v-if="cur.photoUrl" :src="cur.photoUrl" :alt="`2x2 photo of ${cur.fullName}`" class="x-selfie" /><div v-else class="x-selfie x-noface">No photo</div><figcaption>2x2 photo · compare the face</figcaption></figure>
         </div>
+        <CredentialEvidenceView v-if="cur.photoUrl" :url="cur.photoUrl" file-name="2x2 photo" type="image/jpeg" />
         <dl class="x-dl">
           <div><dt>License</dt><dd>{{ prcLabel(cur.prcLicenseNo) }} · {{ cur.licenseType }}</dd></div>
           <div><dt>Expires</dt><dd>{{ fmtMonth(cur.expiryDate) }}</dd></div>

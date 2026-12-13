@@ -20,6 +20,7 @@ export interface Credential {
   tin: string
   files: CredentialFile[]
   licenseUrl?: string
+  licenseMimeType?: string
   photoUrl?: string
 }
 
@@ -81,6 +82,7 @@ const mapCredential = (record: ApiCredential): Credential => {
       type: document.mimeType
     })),
     licenseUrl: license?.url || undefined,
+    licenseMimeType: license?.mimeType,
     photoUrl: photo?.url || undefined
   }
 }

@@ -57,6 +57,10 @@ defineExpose({ errors })
       <label :for="prefix + d.key">{{ d.label }} <span class="x-muted">{{ d.req ? '(required)' : '(optional)' }} · {{ d.hint }}</span></label>
       <input :id="prefix + d.key" type="file" accept=".jpg,.jpeg,.png,.pdf" class="input" style="padding-top:10px;height:auto;min-height:46px" :aria-invalid="!!e(d.key)" @change="pickDoc(d.key, $event)" />
       <p v-if="e(d.key)" class="err" role="alert">{{ e(d.key) }}</p></div>
+    <figure v-if="form.photoUrl" class="x-span" style="margin:0">
+      <img :src="form.photoUrl" alt="Preview of your selected 2x2 photo" class="x-selfie" />
+      <figcaption>2x2 photo preview</figcaption>
+    </figure>
     <div class="form-row x-span">
       <label class="check" style="font-weight:500"><input v-model="form.consent" type="checkbox" /><i class="box"><Icon name="check" /></i><span>I confirm this is my own license and agree to its review.</span></label>
       <p v-if="e('consent')" class="err" role="alert">{{ e('consent') }}</p></div>

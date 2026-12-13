@@ -13,6 +13,7 @@ reset()
 const touched = ref(false)
 const photoErr = ref('')
 const saveError = ref('')
+const saving = ref(false)
 const selectedPhoto = ref<File | null>(null)
 const removePhotoRequested = ref(false)
 const fileIn = ref<HTMLInputElement | null>(null)
@@ -43,11 +44,13 @@ function discardPhoto() {
   removePhotoRequested.value = !!p.value.photo
 }
 async function save() {
+  if (saving.value) return
   touched.value = true
   if (Object.keys(errors.value).length) { ui.toast('Please fix the highlighted fields.', 'error'); return }
   if (photoErr.value) { ui.toast(photoErr.value, 'error'); return }
   saveError.value = ''
   if (!auth.user || !auth.accessToken) return
+  saving.value = true
   try {
     const changed = await profiles.save(auth.user, { ...form, phone: form.phone.replace(/[\s-]/g, '') }, auth.accessToken)
     if (selectedPhoto.value) await profiles.uploadPhoto(auth.user.id, selectedPhoto.value, auth.accessToken)
@@ -64,6 +67,8 @@ async function save() {
   } catch (error) {
     saveError.value = error instanceof Error ? error.message : 'Your profile could not be saved.'
     ui.toast(saveError.value, 'error')
+  } finally {
+    saving.value = false
   }
 }
 const roleLabel = { client: 'Client', agent: 'Agent', admin: 'Administrator' }
@@ -83,7 +88,7 @@ const roleLabel = { client: 'Client', agent: 'Agent', admin: 'Administrator' }
         <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
           <button type="button" class="btn btn-soft btn-sm" @click="fileIn?.click()">{{ shown ? 'Change photo' : 'Add photo' }}</button>
           <button v-if="form.photo" type="button" class="btn btn-ghost btn-sm" @click="discardPhoto">Remove photo</button>
-          <input ref="fileIn" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" aria-label="Choose a profile photo" @change="pick" />
+          <input ref="fileIn" type="file" accept="image/jpeg,image/png" class="sr-only" aria-label="Choose a profile photo" @change="pick" />
         </div>
         <p v-if="photoErr" class="err" role="alert">{{ photoErr }}</p>
           <p v-if="saveError" class="err" role="alert">{{ saveError }}</p>
@@ -103,8 +108,8 @@ const roleLabel = { client: 'Client', agent: 'Agent', admin: 'Administrator' }
         <p v-if="touched && errors.about" class="err" role="alert">{{ errors.about }}</p></div>
       <p class="x-muted x-span" style="font-size:12px">Your name and email can’t be changed here. Profile photos are uploaded to your BahayHub account.</p>
       <div class="x-span" style="display:flex;gap:10px">
-        <button class="btn btn-orange" :disabled="!dirty">Save profile</button>
-        <button v-if="dirty" type="button" class="btn btn-ghost" @click="reset">Discard changes</button>
+        <button class="btn btn-orange" :disabled="!dirty || saving">{{ saving ? 'Saving…' : 'Save profile' }}</button>
+        <button v-if="dirty" type="button" class="btn btn-ghost" :disabled="saving" @click="reset">Discard changes</button>
       </div>
     </form>
   </section>

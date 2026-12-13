@@ -35,7 +35,7 @@ export const useProfileStore = defineStore('profiles', {
     },
     async uploadPhoto(userId: string, file: File, token: string) {
       const body = new FormData()
-      body.set('photo', file)
+      body.set('file', file)
       const updated = await apiRequest<{ photoUrl?: string | null }>('/users/me/photo', { method: 'POST', token, body })
       const photo = updated.photoUrl || ''
       this.items[userId] = { ...this.of(userId), photo }

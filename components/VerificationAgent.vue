@@ -2,7 +2,6 @@
 const auth = useAuthStore()
 const creds = useCredentialStore()
 const ui = useUiStore()
-const face = useFace()
 const cred = computed(() => (auth.user ? creds.of(auth.user.id) : undefined))
 const form = reactive(newPrcForm())
 const show = ref(false)
@@ -46,11 +45,32 @@ const cls = (s: string) => (s === 'Verified' ? 'paid' : s === 'Pending review' ?
         <p style="margin:10px 0"><span class="x-pill" :class="cls(cred.status)">{{ cred.status }}</span> <VerifiedBadge v-if="cred.status === 'Verified'" /></p>
         <div class="x-match" style="margin:12px 0">
           <IdCard :src="cred.licenseUrl" kind="prc" label="PRC license" />
-          <figure class="x-idcard"><img v-if="face(cred.agentId)" :src="face(cred.agentId)" alt="Your 2x2 photo" class="x-selfie" /><figcaption>Your 2x2 photo</figcaption></figure>
+          <figure class="x-idcard"><img v-if="cred.photoUrl" :src="cred.photoUrl" alt="Your submitted 2x2 photo" class="x-selfie" /><div v-else class="x-selfie x-noface">No photo</div><figcaption>Your submitted 2x2 photo</figcaption></figure>
         </div>
         <p class="x-muted">{{ maskPrc(cred.prcLicenseNo) }} · {{ cred.licenseType }} · expires {{ fmtMonth(cred.expiryDate) }}</p>
         <p v-if="cred.status === 'Rejected'" class="x-reason">Reason: {{ cred.rejectionReason }}</p>
-        <ul class="x-files" aria-label="Submitted documents"><li v-for="f in cred.files" :key="f.label"><span>{{ f.label }}</span><b>{{ f.name }}</b></li></ul>
+        <p class="ws-card-eyebrow" style="margin:16px 0 6px">Submitted documents</p>
+        <ul class="x-files x-evidence-files" aria-label="Submitted documents">
+          <li>
+            <span>PRC license</span>
+            <div class="x-evidence-item">
+              <b>{{ cred.document }}</b>
+              <CredentialEvidenceView v-if="cred.licenseUrl" :url="cred.licenseUrl" :file-name="cred.document" :type="cred.licenseMimeType" />
+              <small v-else class="x-muted">The uploaded document link is not available.</small>
+            </div>
+          </li>
+          <li v-for="f in cred.files" :key="f.label">
+            <span>{{ f.label }}</span>
+            <div class="x-evidence-item">
+              <b>{{ f.name }}</b>
+              <CredentialEvidenceView v-if="f.url" :url="f.url" :file-name="f.name" :type="f.type" />
+              <small v-else class="x-muted">The uploaded document link is not available.</small>
+            </div>
+          </li>
+          <li v-if="!cred.licenseUrl && !cred.files.some(file => file.url)" class="x-muted">
+            Document previews are unavailable for this application.
+          </li>
+        </ul>
         <p v-if="cred.status === 'Pending review'" class="x-muted" style="margin-top:8px">An admin is reviewing your license. You can use the rest of the workspace meanwhile.</p>
         <button v-if="cred.status === 'Verified' && !open" class="btn btn-ghost btn-sm" style="margin-top:12px" @click="open = true">Submit a renewed license</button>
       </template>
