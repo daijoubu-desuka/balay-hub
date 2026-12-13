@@ -116,12 +116,12 @@ const err = (k: string) => (touched.value ? errors.value[k] : '')
               <p v-if="err('date')" class="err" role="alert">{{ err('date') }}</p></div>
             <template v-if="form.type === 'Sale'">
               <div class="form-row"><label for="pm-amt">Sale price (PHP)</label>
-                <input id="pm-amt" v-model="form.amount" type="number" min="0" class="input" placeholder="Amount in PHP (e.g. 5800000)" :aria-invalid="!!err('amount')" />
+                <FormattedNumberInput id="pm-amt" v-model="form.amount" class="input" placeholder="Amount in PHP (e.g. 5,800,000)" :aria-invalid="!!err('amount')" />
                 <p v-if="err('amount')" class="err" role="alert">{{ err('amount') }}</p></div>
             </template>
             <template v-else>
               <div class="form-row"><label for="pm-rent">Monthly rent (PHP)</label>
-                <input id="pm-rent" v-model="form.monthlyRent" type="number" min="0" class="input" placeholder="Monthly amount in PHP (e.g. 25000)" :aria-invalid="!!err('monthlyRent')" />
+                <FormattedNumberInput id="pm-rent" v-model="form.monthlyRent" class="input" placeholder="Monthly amount in PHP (e.g. 25,000)" :aria-invalid="!!err('monthlyRent')" />
                 <p v-if="err('monthlyRent')" class="err" role="alert">{{ err('monthlyRent') }}</p></div>
               <div class="form-row"><label for="pm-lease">Lease months</label>
                 <input id="pm-lease" v-model="form.leaseMonths" type="number" min="1" max="120" class="input" placeholder="e.g. 12" :aria-invalid="!!err('leaseMonths')" />

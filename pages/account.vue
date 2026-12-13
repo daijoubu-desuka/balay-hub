@@ -197,7 +197,7 @@ function out() { ui.logoutConfirm = true }
             </div>
             <div class="form-row">
               <label for="owner-price">Asking {{ ownerForm.listingType === 'Rent' ? 'monthly rent' : 'price' }} (PHP)</label>
-              <input id="owner-price" v-model="ownerForm.askingPrice" class="input" type="number" min="1" step="1" placeholder="Amount in PHP (e.g. 5800000)" :aria-invalid="ownerFormTouched && !!ownerFormErrors.askingPrice" />
+              <FormattedNumberInput id="owner-price" v-model="ownerForm.askingPrice" class="input" placeholder="Amount in PHP (e.g. 5,800,000)" :aria-invalid="ownerFormTouched && !!ownerFormErrors.askingPrice" />
               <p v-if="ownerFormTouched && ownerFormErrors.askingPrice" class="err" role="alert">{{ ownerFormErrors.askingPrice }}</p>
             </div>
             <div class="form-row">

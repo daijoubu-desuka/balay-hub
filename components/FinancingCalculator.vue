@@ -107,15 +107,15 @@ async function submitEstimate() {
     <div class="finance-fields">
       <div class="form-row">
         <label for="finance-income">Monthly gross income (₱)</label>
-        <input id="finance-income" v-model.number="finance.inputs.monthlyGrossIncome" class="input" type="number" min="1" step="1000" inputmode="decimal" placeholder="e.g. 60000" autocomplete="off" />
+        <FormattedNumberInput id="finance-income" :model-value="finance.inputs.monthlyGrossIncome" class="input" placeholder="e.g. 60,000" autocomplete="off" @update:model-value="finance.inputs.monthlyGrossIncome = Number($event) || 0" />
       </div>
       <div class="form-row">
         <label for="finance-obligations">Current monthly obligations (₱)</label>
-        <input id="finance-obligations" v-model.number="finance.inputs.monthlyObligations" class="input" type="number" min="0" step="500" inputmode="decimal" placeholder="e.g. 5000" autocomplete="off" />
+        <FormattedNumberInput id="finance-obligations" :model-value="finance.inputs.monthlyObligations" class="input" placeholder="e.g. 5,000" autocomplete="off" @update:model-value="finance.inputs.monthlyObligations = Number($event) || 0" />
       </div>
       <div class="form-row">
         <label for="finance-downpayment">Available down payment (₱)</label>
-        <input id="finance-downpayment" v-model.number="finance.inputs.downPayment" class="input" type="number" min="0" step="10000" inputmode="decimal" placeholder="e.g. 300000" autocomplete="off" />
+        <FormattedNumberInput id="finance-downpayment" :model-value="finance.inputs.downPayment" class="input" placeholder="e.g. 300,000" autocomplete="off" @update:model-value="finance.inputs.downPayment = Number($event) || 0" />
       </div>
       <div class="form-row">
         <label for="finance-term">Preferred loan term</label>

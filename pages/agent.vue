@@ -669,7 +669,7 @@ async function counterClientOffer(offer: ClientOffer) {
             </div>
             <div class="form-row">
               <label>Price (PHP)</label>
-              <input v-model="newListing.price" type="number" min="0.01" step="0.01" class="input" placeholder="e.g. 5800000" required />
+              <FormattedNumberInput v-model="newListing.price" class="input" placeholder="e.g. 5,800,000" required />
             </div>
             <div class="form-row">
               <label>Location shown on listing</label>
@@ -770,7 +770,7 @@ async function counterClientOffer(offer: ClientOffer) {
             <div v-if="o.status === 'Pending' || o.status === 'Countered'" class="ws-offer-actions">
               <button v-if="o.status === 'Pending'" class="btn btn-navy btn-sm" @click="replyToClientOffer(o.id, 'Accepted')">Accept</button>
               <template v-if="o.status === 'Pending'">
-                <input v-model="counterDraft[o.id]" class="input" style="max-width:180px" type="number" min="1" :placeholder="o.listing === 'rent' ? 'Counter rent / month' : 'Counter price'" :aria-label="`Counteroffer for ${o.property}`" />
+                <FormattedNumberInput v-model="counterDraft[o.id]" class="input" style="max-width:180px" :placeholder="o.listing === 'rent' ? 'Counter rent / month' : 'Counter price'" :aria-label="`Counteroffer for ${o.property}`" />
                 <button class="btn btn-ghost btn-sm" @click="counterClientOffer(o)">Send counteroffer</button>
               </template>
               <button class="btn btn-soft btn-sm" @click="replyToClientOffer(o.id, 'Declined')">Decline</button>

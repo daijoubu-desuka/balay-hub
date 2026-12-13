@@ -82,7 +82,7 @@ async function submit() {
           <div class="ws-form-grid">
             <div class="form-row">
               <label for="offer-amount">{{ isRent ? 'Proposed monthly rent (PHP)' : 'Your offer price (PHP)' }}</label>
-              <input id="offer-amount" v-model="form.amount" class="input" type="number" min="1" step="1" placeholder="Enter amount in PHP (e.g. 5800000)" :aria-invalid="touched && !!errors.amount" />
+              <FormattedNumberInput id="offer-amount" v-model="form.amount" class="input" placeholder="Enter amount in PHP (e.g. 5,800,000)" :aria-invalid="touched && !!errors.amount" />
               <p v-if="touched && errors.amount" class="err" role="alert">{{ errors.amount }}</p>
             </div>
             <template v-if="isRent">
