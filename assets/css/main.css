@@ -1548,9 +1548,10 @@ a.ws-stat { color: inherit; text-decoration: none; display: block; }
 .x-prof-cover { height: 260px; position: relative; overflow: hidden; background: #0b2a4a; }
 .x-prof-cover img { width: 100%; height: 100%; object-fit: cover; }
 .x-prof-cover::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(6,18,33,.55), rgba(6,18,33,.1)); }
-.x-prof-head { display: grid; grid-template-columns: auto 1fr auto; gap: 22px; align-items: end; margin-top: -64px; position: relative; z-index: 2; }
+.x-prof-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 22px; align-items: center; margin-top: -64px; padding: 20px 24px; position: relative; z-index: 2; background: #fff; border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); }
 .x-prof-face { width: 148px; height: 148px; font-size: 44px; box-shadow: 0 0 0 6px #fff, var(--shadow-lg); }
-.x-prof-id h1 { font: 800 clamp(26px, 3.4vw, 38px) var(--font-head); color: var(--ink); letter-spacing: -.02em; margin: 2px 0 2px; }
+.x-prof-id { min-width: 0; }
+.x-prof-id h1 { font: 800 clamp(26px, 3.4vw, 38px) var(--font-head); color: var(--ink); letter-spacing: -.02em; margin: 2px 0 2px; overflow-wrap: anywhere; }
 .x-prof-id .crumbs { margin-bottom: 4px; }
 .x-prof-badges { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
 .x-prof-actions { display: flex; gap: 10px; flex-wrap: wrap; padding-bottom: 6px; }
@@ -1575,6 +1576,10 @@ a.ws-stat { color: inherit; text-decoration: none; display: block; }
 .x-rate-pick button.on { color: #e0a100; }
 .x-rate-pick button:hover { transform: scale(1.12); }
 
+@media (max-width: 1100px) {
+  .x-prof-head { grid-template-columns: auto minmax(0, 1fr); }
+  .x-prof-actions { grid-column: 1 / -1; padding-bottom: 0; }
+}
 @media (max-width: 980px) {
   .intro-split, .intro-how { grid-template-columns: 1fr; }
   .intro-collage { height: 360px; }
@@ -1599,7 +1604,7 @@ a.ws-stat { color: inherit; text-decoration: none; display: block; }
   .intro-numbers div:nth-child(3) { border-left: 0; }
   .intro-collage { height: 280px; }
   .x-prof-cover { height: 180px; }
-  .x-prof-head { grid-template-columns: 1fr; justify-items: start; margin-top: -54px; }
+  .x-prof-head { grid-template-columns: 1fr; justify-items: start; margin-top: -54px; padding: 16px; }
   .x-prof-face { width: 112px; height: 112px; }
 }
 @media (max-width: 520px) {
