@@ -14,7 +14,8 @@ const p = computed(() => store.byId(String(route.params.id)))
 const active = ref(0)
 const bad = reactive<Record<number, boolean>>({})
 const mainImg = ref<HTMLImageElement | null>(null)
-const activeSrcset = computed(() => p.value ? unsplashSrcset(p.value.images[active.value], [480, 720, 1000]) : undefined)
+const activeImage = computed(() => p.value?.images[active.value])
+const activeSrcset = computed(() => unsplashSrcset(activeImage.value, [480, 720, 1000]))
 const thumbnailSrcset = (src: string) => unsplashSrcset(src, [160, 240, 320])
 onMounted(() => {
   if (mainImg.value && mainImg.value.complete && mainImg.value.naturalWidth === 0) bad[active.value] = true
@@ -90,7 +91,7 @@ async function share() {
           <div class="gallery">
             <div class="main">
               <Transition name="fade" mode="out-in">
-                <img v-if="!bad[active]" ref="mainImg" :key="active" :src="p.images[active]" :srcset="activeSrcset" sizes="(max-width: 980px) 100vw, 60vw" width="1000" height="625" fetchpriority="high" :alt="`${p.title} photo ${active + 1}`" @error="bad[active] = true" />
+                <img v-if="!bad[active] && activeImage" ref="mainImg" :key="active" :src="activeImage" :srcset="activeSrcset" sizes="(max-width: 980px) 100vw, 60vw" width="1000" height="625" fetchpriority="high" :alt="`${p.title} photo ${active + 1}`" @error="bad[active] = true" />
                 <div v-else :key="'b' + active" class="img-fallback"><Icon name="home" /></div>
               </Transition>
               <div class="badges"><span class="tagb" :class="p.listing">{{ p.listing === 'sale' ? 'For Sale' : 'For Rent' }}</span><span class="tagb" :class="p.status === 'available' ? 'ok' : 'warn'"><i />{{ p.status }}</span></div>

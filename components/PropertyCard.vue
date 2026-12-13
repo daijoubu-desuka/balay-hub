@@ -56,7 +56,7 @@ async function toggle() {
   <article class="card">
     <div class="card-media">
       <NuxtLink :to="`/property/${item.id}`" :aria-label="`View ${item.title}`" style="display:block;width:100%;height:100%">
-        <img v-if="!failed" ref="imgEl" :src="item.images[0]" :srcset="imageSrcset" sizes="(max-width: 680px) 100vw, (max-width: 980px) 50vw, 33vw" width="1000" height="563" decoding="async" :alt="`${item.title} in ${item.location}, Butuan City`" loading="lazy" @error="failed = true" />
+        <img v-if="!failed && item.images[0]" ref="imgEl" :src="item.images[0]" :srcset="imageSrcset" sizes="(max-width: 680px) 100vw, (max-width: 980px) 50vw, 33vw" width="1000" height="563" decoding="async" :alt="`${item.title} in ${item.location}, Butuan City`" loading="lazy" @error="failed = true" />
         <div v-else class="img-fallback"><Icon name="home" /></div>
       </NuxtLink>
       <div class="badges">

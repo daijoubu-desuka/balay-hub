@@ -1,5 +1,5 @@
-export function unsplashSrcset(source: string, widths: readonly number[]): string | undefined {
-  if (!source.startsWith('https://images.unsplash.com/')) return undefined
+export function unsplashSrcset(source: string | null | undefined, widths: readonly number[]): string | undefined {
+  if (typeof source !== 'string' || !source.startsWith('https://images.unsplash.com/')) return undefined
 
   const image = new URL(source)
   const requestedQuality = Number(image.searchParams.get('q'))
