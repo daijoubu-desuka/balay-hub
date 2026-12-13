@@ -352,6 +352,7 @@ export const useAuthStore = defineStore('auth', {
       const notifications = useNotifyStore()
       notifications.items = []
       notifications.error = ''
+      useFinancingStore().clear()
       if (import.meta.client) sessionStorage.removeItem(SESSION_KEY)
     },
     async logout() {

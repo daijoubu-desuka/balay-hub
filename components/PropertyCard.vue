@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { Property } from '~/stores/properties'
 import { unsplashSrcset } from '~/utils/unsplash'
+import { calculateFinancing } from '~/utils/financing'
 
 const p = defineProps<{ item: Property }>()
 const store = usePropertyStore()
+const financing = useFinancingStore()
 const auth = useAuthStore()
 const ui = useUiStore()
 const router = useRouter()
@@ -18,6 +20,9 @@ onMounted(() => {
 })
 const pop = ref(false)
 const isSaved = computed(() => store.saved.includes(p.item.id))
+const affordability = computed(() => p.item.listing === 'sale' && financing.valid
+  ? calculateFinancing(financing.inputs, p.item.price).affordable
+  : null)
 
 const creds = useCredentialStore()
 const iconFor = (f: string) => {
@@ -69,6 +74,9 @@ async function toggle() {
           <span class="price">{{ peso(item.price) }}<small v-if="item.listing === 'rent'"> / mo</small></span>
           <span class="price-note">{{ item.tag }}</span>
         </div>
+        <p v-if="affordability !== null" class="finance-card-status" :class="affordability ? 'is-affordable' : 'is-over-budget'">
+          {{ affordability ? 'Within your estimate' : 'Above your estimate' }}
+        </p>
         <NuxtLink :to="`/property/${item.id}`"><h3 class="card-title" style="margin-top:8px">{{ item.title }}</h3></NuxtLink>
         <p class="loc"><Icon name="pin" />{{ item.location }}, Butuan City</p>
       </div>

@@ -35,6 +35,7 @@ function applyScroll() { document.getElementById('results')?.scrollIntoView({ be
   <div>
     <SearchPanel :hide-toggle="props.hideToggle" @apply="applyScroll" />
     <div class="wrap">
+      <FinancingCalculator v-if="store.filters.mode === 'sale'" />
       <div id="results" class="results-head" style="scroll-margin-top:90px">
         <div>
           <div class="results-title">

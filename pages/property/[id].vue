@@ -124,6 +124,7 @@ async function share() {
               <button class="btn btn-ghost" @click="share">Copy link</button>
             </div>
           </div>
+          <FinancingCalculator v-if="p.listing === 'sale'" :property="p" style="margin-top:20px" />
         </div>
 
         <aside class="aside">

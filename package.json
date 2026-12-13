@@ -8,7 +8,8 @@
     "build": "nuxt build",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
-    "postinstall": "nuxt prepare"
+    "postinstall": "nuxt prepare",
+    "test": "node --experimental-strip-types --test tests/financing.test.ts tests/notificationState.test.ts"
   },
   "dependencies": {
     "@pinia/nuxt": "^0.11.2",
