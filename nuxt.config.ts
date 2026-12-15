@@ -108,3 +108,7 @@ export default defineNuxtConfig(async () => {
   }
   }
 })
+// FRONTEND FILE GUIDE:
+// Nuxt configuration: API base URL, modules, route rules, prerender routes,
+// global CSS, page metadata, transitions, and public app settings.
+

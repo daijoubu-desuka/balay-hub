@@ -1,3 +1,13 @@
+/*
+FRONTEND FILE GUIDE:
+- Global BahayHub stylesheet for reused classes and page/workspace layouts.
+- The section markers below divide the file into maintainable style areas.
+- Match a template class name to find the component/page rule that styles it.
+- SECTION ORDER: design tokens -> reset/base -> reusable UI -> header/navigation ->
+  splash/footer/forms -> property cards/search -> account/workspace -> dialogs ->
+  page-specific sections -> responsive overrides.
+*/
+
 /* ========= BahayHub design tokens ========= */
 :root {
   --navy: #0b2a4a;

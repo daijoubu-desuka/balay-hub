@@ -9,9 +9,12 @@ const auth = useAuthStore()
 const ui = useUiStore()
 const idChecks = useIdCheckStore()
 const reservationStore = useReservationStore()
+const agentDirectory = useAgentDirectoryStore()
 await store.load()
 
 const p = computed(() => store.byId(String(route.params.id)))
+const agentPhoto = computed(() => agentDirectory.items.find(agent => String(agent.id) === p.value?.agent.id)?.photoUrl || '')
+const agentPhotoFailed = ref(false)
 const active = ref(0)
 const bad = reactive<Record<number, boolean>>({})
 const mainImg = ref<HTMLImageElement | null>(null)
@@ -20,6 +23,7 @@ const activeSrcset = computed(() => unsplashSrcset(activeImage.value, [480, 720,
 const thumbnailSrcset = (src: string) => unsplashSrcset(src, [160, 240, 320])
 onMounted(() => {
   if (mainImg.value && mainImg.value.complete && mainImg.value.naturalWidth === 0) bad[active.value] = true
+  void agentDirectory.load()
 })
 useHead({ title: computed(() => (p.value ? `${p.value.title} | BahayHub Butuan` : 'Property not found | BahayHub')) })
 watch(() => route.params.id, () => { active.value = 0 })
@@ -160,7 +164,10 @@ async function share() {
         <aside class="aside">
           <div class="panel">
             <div class="agent" style="margin-bottom:14px">
-              <span class="avatar" style="width:44px;height:44px;font-size:14px" aria-hidden="true">{{ p.agent.initials }}</span>
+              <span class="avatar" style="width:44px;height:44px;font-size:14px" aria-hidden="true">
+                <img v-if="agentPhoto && !agentPhotoFailed" :src="agentPhoto" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%" @error="agentPhotoFailed = true" />
+                <template v-else>{{ p.agent.initials }}</template>
+              </span>
               <div><NuxtLink :to="`/agents/${agentSlug(p.agent.name)}`" class="x-agent-link"><b style="font-size:15px">{{ p.agent.name }}</b></NuxtLink><small v-if="!agentVerified">Contact unverified</small><VerifiedBadge v-else /></div>
             </div>
             <ClientOnly>
