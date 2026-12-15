@@ -8,15 +8,23 @@ const store = usePropertyStore()
 const financing = useFinancingStore()
 const auth = useAuthStore()
 const ui = useUiStore()
+const agentDirectory = useAgentDirectoryStore()
+const face = useFace()
 const router = useRouter()
 const route = useRoute()
 
 const failed = ref(false)
+const agentPhotoFailed = ref(false)
 const imgEl = ref<HTMLImageElement | null>(null)
 const imageSrcset = computed(() => unsplashSrcset(p.item.images[0], [480, 720, 1000]))
+const agentPhoto = computed(() => {
+  const agent = agentDirectory.items.find(item => String(item.id) === p.item.agent.id)
+  return agent?.photoUrl || face(p.item.agent.id)
+})
 onMounted(() => {
   // the image may have failed before hydration attached the error handler
   if (imgEl.value && imgEl.value.complete && imgEl.value.naturalWidth === 0) failed.value = true
+  void agentDirectory.load()
 })
 const pop = ref(false)
 const isSaved = computed(() => store.saved.includes(p.item.id))
@@ -88,7 +96,10 @@ async function toggle() {
       </div>
       <div class="card-foot">
         <div class="agent">
-          <span class="avatar" aria-hidden="true">{{ item.agent.initials }}</span>
+          <span class="avatar" aria-hidden="true">
+            <img v-if="agentPhoto && !agentPhotoFailed" :src="agentPhoto" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%" @error="agentPhotoFailed = true" />
+            <template v-else>{{ item.agent.initials }}</template>
+          </span>
           <div><NuxtLink :to="`/agents/${agentSlug(item.agent.name)}`" class="x-agent-link"><b>{{ item.agent.name }}</b></NuxtLink><VerifiedBadge v-if="creds.isVerifiedName(item.agent.name)" /><small v-else>Contact unverified</small></div>
         </div>
         <NuxtLink :to="`/property/${item.id}`" class="btn btn-sm" :class="item.cta ? 'btn-soft' : 'btn-navy'">{{ item.cta || 'View Details' }}</NuxtLink>

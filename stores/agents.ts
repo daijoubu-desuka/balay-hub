@@ -22,16 +22,19 @@ export interface Agent {
 }
 
 export const useAgentDirectoryStore = defineStore('agents', {
-  state: () => ({ items: [] as Agent[], loaded: false, error: '' }),
+  state: () => ({ items: [] as Agent[], loaded: false, loading: false, error: '' }),
   actions: {
     async load() {
-      if (this.loaded || import.meta.server) return
+      if (this.loaded || this.loading || import.meta.server) return
+      this.loading = true
       try {
         this.items = await apiRequestAllPages<Agent>(page => `/agents?limit=50&page=${page}`, {}, 50)
         this.loaded = true
         this.error = ''
       } catch (error) {
         this.error = error instanceof Error ? error.message : 'The agent directory could not be loaded.'
+      } finally {
+        this.loading = false
       }
     }
   }
