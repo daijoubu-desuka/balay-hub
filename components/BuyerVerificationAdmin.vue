@@ -40,8 +40,8 @@ const cls = (s: string) => (s === 'Verified' ? 'paid' : s === 'Pending review' ?
           <b>{{ nameOf(c.userId, c.fullName) }}</b>
           <p class="x-muted">{{ c.idType }} ending {{ c.idLast4 }} · {{ c.phone }} · file {{ c.idPhoto }}</p>
           <div class="x-match">
-            <IdCard :src="c.idPhotoUrl" kind="id" :label="c.idType" />
-            <a v-if="c.idPhotoUrl" :href="c.idPhotoUrl" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">Open uploaded ID</a>
+            <IdCard :src="c.idPhotoUrl" :file-name="c.idPhoto" kind="id" :label="c.idType" />
+            <CredentialEvidenceView v-if="c.idPhotoUrl" :url="c.idPhotoUrl" :file-name="c.idPhoto || `${c.idType}`" />
           </div>
           <p v-if="c.status === 'Rejected'" class="x-reason">Reason: {{ c.rejectionReason }}</p>
           <div v-if="rejecting === c.userId" class="form-row" style="margin:10px 0 0">

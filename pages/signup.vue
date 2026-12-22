@@ -113,7 +113,8 @@ async function next() {
           cpd: prc.docs.cpd,
           org: prc.docs.org
         }
-      : { idPhoto: buyer.idPhoto }
+      : { idPhoto: buyer.idPhoto },
+    keepLocalDemoCopy: isAgent.value
   })
   if (!res.ok) {
     loading.value = false

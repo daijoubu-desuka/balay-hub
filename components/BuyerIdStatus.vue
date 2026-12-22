@@ -33,8 +33,8 @@ const cls = (s: string) => (s === 'Verified' ? 'paid' : s === 'Pending review' ?
     <template v-if="rec">
       <p><span class="x-pill" :class="cls(rec.status)">{{ rec.status }}</span></p>
       <div class="x-match" style="margin:12px 0">
-        <IdCard :src="rec.idPhotoUrl" kind="id" :label="rec.idType" />
-        <a v-if="rec.idPhotoUrl" :href="rec.idPhotoUrl" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">Open uploaded ID</a>
+        <IdCard :src="rec.idPhotoUrl" :file-name="rec.idPhoto" kind="id" :label="rec.idType" />
+        <CredentialEvidenceView v-if="rec.idPhotoUrl" :url="rec.idPhotoUrl" :file-name="rec.idPhoto || rec.idType" />
       </div>
       <p v-if="rec.status === 'Verified'" class="x-muted">Your identity is verified. You can message agents.</p>
       <p v-else-if="rec.status === 'Pending review'" class="x-muted">An admin is reviewing your ID. You can still browse and save homes.</p>

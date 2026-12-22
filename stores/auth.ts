@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { apiRequest, apiRequestAllPages, ApiError } from '~/utils/api'
 import { buildRegistrationPayload } from '~/utils/registrationPayload'
+import { saveDemoAgentEvidence } from '~/utils/demoAgentEvidence'
 
 export type Role = 'client' | 'agent' | 'admin'
 export interface User {
@@ -54,6 +55,7 @@ interface SignupData {
   phone: string
   verification: Record<string, string | number | boolean>
   files: Record<string, File | null>
+  keepLocalDemoCopy: boolean
 }
 
 const SESSION_KEY = 'bahayhub_api_session'
@@ -140,8 +142,9 @@ export const useAuthStore = defineStore('auth', {
     },
     async signup(data: SignupData) {
       this.authError = ''
+      let result: { user: ApiUser; requiresApproval: boolean; message: string }
       try {
-        const result = await apiRequest<{ user: ApiUser; requiresApproval: boolean; message: string }>('/auth/register', {
+        result = await apiRequest<{ user: ApiUser; requiresApproval: boolean; message: string }>('/auth/register', {
           method: 'POST',
           body: buildRegistrationPayload({
             role: data.role,
@@ -153,11 +156,34 @@ export const useAuthStore = defineStore('auth', {
             ...data.verification
           }, data.files)
         })
-        return { ok: true as const, id: String(result.user.id), requiresApproval: result.requiresApproval }
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Could not create the account.'
         this.authError = message
         return { ok: false as const, error: message }
+      }
+
+      let demoEvidenceSaved = false
+      let demoEvidenceError = ''
+      if (data.role === 'agent' && data.keepLocalDemoCopy) {
+        try {
+          await saveDemoAgentEvidence({
+            agentId: String(result.user.id),
+            fullName: data.name.trim(),
+            verification: data.verification,
+            files: data.files
+          })
+          demoEvidenceSaved = true
+        } catch (error) {
+          demoEvidenceError = error instanceof Error ? error.message : 'A browser copy of the documents could not be saved.'
+        }
+      }
+
+      return {
+        ok: true as const,
+        id: String(result.user.id),
+        requiresApproval: result.requiresApproval,
+        demoEvidenceSaved,
+        demoEvidenceError
       }
     },
     async requestPasswordReset(email: string) {
@@ -370,6 +396,7 @@ export const useAuthStore = defineStore('auth', {
       payments.loaded = false
       payments.error = ''
       const credentials = useCredentialStore()
+      credentials.clearLocalEvidenceUrls()
       credentials.items = []
       credentials.error = ''
       const checks = useIdCheckStore()

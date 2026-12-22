@@ -15,6 +15,9 @@ const touched = reactive({ email: false, password: false })
 const showPw = ref(false)
 const loading = ref(false)
 const serverError = ref('')
+const humanVerified = ref(false)
+const humanCheckError = ref('')
+const humanCheckRef = ref<{ reset: () => void } | null>(null)
 const forgotOpen = ref(false)
 const resetEmail = ref('')
 const resetLoading = ref(false)
@@ -26,7 +29,14 @@ const errors = computed(() => ({
   email: !form.email.trim() ? 'Please enter your email.' : !isEmail(form.email) ? 'Enter a valid email address.' : '',
   password: !form.password ? 'Please enter your password.' : form.password.length < 6 ? 'Password must be at least 6 characters.' : ''
 }))
-watch(role, () => { serverError.value = '' })
+watch(role, () => {
+  serverError.value = ''
+  humanCheckError.value = ''
+  humanCheckRef.value?.reset()
+})
+watch(humanVerified, verified => {
+  if (verified) humanCheckError.value = ''
+})
 watch(() => auth.user, u => {
   if (!u) return
   const dest = u.role === 'agent' ? '/agent' : u.role === 'admin' ? '/admin' : '/'
@@ -36,6 +46,11 @@ watch(() => auth.user, u => {
 async function submit() {
   touched.email = touched.password = true
   serverError.value = ''
+  humanCheckError.value = ''
+  if (!humanVerified.value) {
+    humanCheckError.value = 'Please complete the security check before signing in.'
+    return
+  }
   if (errors.value.email || errors.value.password) return
   loading.value = true
   const res = await auth.login(form.email, form.password, role.value)
@@ -110,6 +125,7 @@ async function requestPasswordReset() {
           </div>
           <Transition name="err"><p v-if="touched.password && errors.password" id="pw-err" class="err" role="alert">{{ errors.password }}</p></Transition>
         </div>
+        <HumanCheck ref="humanCheckRef" v-model="humanVerified" :error="humanCheckError" />
         <button class="btn btn-navy btn-lg" style="width:100%" :disabled="loading">
           <span v-if="loading" class="spinner" /><template v-else>Sign in to {{ cap(role) }} workspace</template>
         </button>

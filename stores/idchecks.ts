@@ -24,9 +24,35 @@ interface ApiIdCheck {
   idLast4: string
   fileName?: string | null
   url?: string | null
+  fileUrl?: string | null
+  downloadUrl?: string | null
+  signedUrl?: string | null
+  documentUrl?: string | null
+  publicUrl?: string | null
   status: string
   rejectionReason?: string | null
   reviewedAt?: string | null
+}
+
+function resolveIdPhotoUrl(record: ApiIdCheck): string {
+  const raw = (
+    record.url
+    || record.fileUrl
+    || record.downloadUrl
+    || record.signedUrl
+    || record.documentUrl
+    || record.publicUrl
+    || ''
+  ).trim()
+  if (!raw) return ''
+  if (/^(https?:|data:|blob:)/i.test(raw)) return raw
+  try {
+    const apiBase = String(useRuntimeConfig().public.apiBase || '')
+    if (!apiBase) return raw
+    return new URL(raw, new URL(apiBase).origin).toString()
+  } catch {
+    return raw
+  }
 }
 
 const mapStatus = (status: string): IdStatus => status === 'verified'
@@ -42,7 +68,7 @@ const mapCheck = (record: ApiIdCheck): IdCheck => ({
   idType: record.idType,
   idLast4: record.idLast4,
   idPhoto: record.fileName || '',
-  idPhotoUrl: record.url || '',
+  idPhotoUrl: resolveIdPhotoUrl(record),
   status: mapStatus(record.status),
   rejectionReason: record.rejectionReason || '',
   reviewedAt: record.reviewedAt || ''

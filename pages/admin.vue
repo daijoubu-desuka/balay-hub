@@ -3,6 +3,7 @@ import type { ClientRequest } from '~/stores/requests'
 import type { OwnerListingStatus } from '~/stores/owner-listings'
 import type { User } from '~/stores/auth'
 import { apiRequest } from '~/utils/api'
+import { calendarDateKey, calendarDays } from '~/utils/appointmentCalendar'
 
 definePageMeta({ middleware: 'auth', ssr: false })
 useHead({ title: 'Admin Workspace | BahayHub Butuan' })
@@ -324,16 +325,30 @@ function assignOwnerSubmission(id: string) {
 interface AdminAppointment {
   id: string
   client: string
+  phone: string
   agent: string
   property: string
+  location: string
   date: string
   time: string
+  scheduledAt: number
   status: 'Confirmed' | 'Pending' | 'Completed' | 'Cancelled'
 }
 
-function adminAppointmentDateLabel(value: string) {
+function manilaDateKey(date: Date) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(date)
+  const part = (type: 'year' | 'month' | 'day') => parts.find(value => value.type === type)?.value ?? ''
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+
+function adminAppointmentDateLabel(value: string, options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }) {
   const [year, month, day] = value.split('-').map(Number)
-  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(new Date(year, month - 1, day))
+  return new Intl.DateTimeFormat('en-US', options).format(new Date(year, month - 1, day))
 }
 
 const adminAppts = computed<AdminAppointment[]>(() => propertyStore.appointments.map(appointment => {
@@ -341,10 +356,13 @@ const adminAppts = computed<AdminAppointment[]>(() => propertyStore.appointments
   return {
     id: String(appointment.id),
     client: appointment.clientName,
+    phone: appointment.clientPhone || '',
     agent: auth.users.find(user => user.id === appointment.agentId)?.name || 'Assigned property agent',
     property: appointment.title,
-    date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(scheduledAt),
+    location: appointment.location || 'Butuan City',
+    date: manilaDateKey(scheduledAt),
     time: new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' }).format(scheduledAt),
+    scheduledAt: scheduledAt.getTime(),
     status: appointment.status.charAt(0).toUpperCase() + appointment.status.slice(1) as AdminAppointment['status']
   }
 }))
@@ -356,18 +374,28 @@ interface AdminOffer {
   agent: string
   askingPrice: string
   offeredAmount: string
+  date: string
+  time: string
+  submittedAt: number
   status: 'Pending Review' | 'Accepted' | 'Countered' | 'Declined' | 'Withdrawn'
 }
 
-const adminOffers = computed<AdminOffer[]>(() => offerStore.items.map(offer => ({
-  id: offer.id,
-  property: offer.property,
-  buyer: offer.buyer,
-  agent: offer.agent,
-  askingPrice: `${peso(offer.askingPrice)}${offer.listing === 'rent' ? ' / mo' : ''}`,
-  offeredAmount: `${peso(offer.offeredAmount)}${offer.listing === 'rent' ? ' / mo' : ''}`,
-  status: offer.status === 'Pending' ? 'Pending Review' : offer.status
-})))
+const adminOffers = computed<AdminOffer[]>(() => offerStore.items.map(offer => {
+  const submitted = new Date(offer.submittedAt)
+  const validDate = !Number.isNaN(submitted.getTime())
+  return {
+    id: offer.id,
+    property: offer.property,
+    buyer: offer.buyer,
+    agent: offer.agent,
+    askingPrice: `${peso(offer.askingPrice)}${offer.listing === 'rent' ? ' / mo' : ''}`,
+    offeredAmount: `${peso(offer.offeredAmount)}${offer.listing === 'rent' ? ' / mo' : ''}`,
+    date: validDate ? manilaDateKey(submitted) : manilaDateKey(new Date()),
+    time: validDate ? new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' }).format(submitted) : '',
+    submittedAt: validDate ? submitted.getTime() : 0,
+    status: offer.status === 'Pending' ? 'Pending Review' : offer.status
+  }
+}))
 
 async function updateAdminAppointment(appointment: AdminAppointment) {
   const current = propertyStore.appointments.find(item => String(item.id) === appointment.id)
@@ -382,6 +410,61 @@ async function updateAdminAppointment(appointment: AdminAppointment) {
 }
 
 const apptsOffersMode = ref<'viewings' | 'offers'>('viewings')
+const adminScheduleView = ref<'calendar' | 'list'>('calendar')
+const initialAdminManilaDate = manilaDateKey(new Date()).split('-').map(Number)
+const adminCalendarMonth = ref(new Date(initialAdminManilaDate[0], initialAdminManilaDate[1] - 1, 1))
+const selectedAdminDate = ref(manilaDateKey(new Date()))
+const adminCalendarDays = computed(() => calendarDays(adminCalendarMonth.value.getFullYear(), adminCalendarMonth.value.getMonth()))
+const adminCalendarMonthLabel = computed(() => new Intl.DateTimeFormat('en-US', {
+  month: 'long',
+  year: 'numeric'
+}).format(adminCalendarMonth.value))
+const todayAdminDate = computed(() => manilaDateKey(new Date()))
+
+const adminApptsByDate = computed(() => {
+  const grouped = new Map<string, AdminAppointment[]>()
+  for (const appointment of adminAppts.value) {
+    const list = grouped.get(appointment.date) || []
+    list.push(appointment)
+    grouped.set(appointment.date, list)
+  }
+  for (const list of grouped.values()) {
+    list.sort((a, b) => a.scheduledAt - b.scheduledAt)
+  }
+  return grouped
+})
+const adminOffersByDate = computed(() => {
+  const grouped = new Map<string, AdminOffer[]>()
+  for (const offer of adminOffers.value) {
+    const list = grouped.get(offer.date) || []
+    list.push(offer)
+    grouped.set(offer.date, list)
+  }
+  for (const list of grouped.values()) {
+    list.sort((a, b) => b.submittedAt - a.submittedAt)
+  }
+  return grouped
+})
+const selectedAdminAppts = computed(() => adminApptsByDate.value.get(selectedAdminDate.value) || [])
+const selectedAdminOffers = computed(() => adminOffersByDate.value.get(selectedAdminDate.value) || [])
+
+function adminDayCount(date: string) {
+  return apptsOffersMode.value === 'viewings'
+    ? (adminApptsByDate.value.get(date)?.length || 0)
+    : (adminOffersByDate.value.get(date)?.length || 0)
+}
+
+function moveAdminCalendarMonth(amount: number) {
+  const nextMonth = new Date(adminCalendarMonth.value.getFullYear(), adminCalendarMonth.value.getMonth() + amount, 1)
+  adminCalendarMonth.value = nextMonth
+  selectedAdminDate.value = calendarDateKey(nextMonth)
+}
+
+function showCurrentAdminCalendarMonth() {
+  const today = manilaDateKey(new Date()).split('-').map(Number)
+  adminCalendarMonth.value = new Date(today[0], today[1] - 1, 1)
+  selectedAdminDate.value = manilaDateKey(new Date())
+}
 
 // 5. Activity Audit Log
 interface ActivityEvent {
@@ -1047,22 +1130,142 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
           <div>
             <p class="ws-section-eyebrow">Platform Transactions</p>
             <h2 class="ws-section-title">Platform Viewings &amp; Offers</h2>
-            <p class="ws-section-sub">Oversight of active viewing tours and submitted purchase contracts across Butuan.</p>
+            <p class="ws-section-sub">Oversight of active viewing tours and submitted purchase contracts across Butuan (Asia/Manila time).</p>
           </div>
-          <div class="seg x-filter-seg x-filter-seg-2" role="group">
-            <button type="button" :aria-pressed="apptsOffersMode === 'viewings'" @click="apptsOffersMode = 'viewings'">
-              Viewings ({{ adminAppts.length }})
-            </button>
-            <button type="button" :aria-pressed="apptsOffersMode === 'offers'" @click="apptsOffersMode = 'offers'">
-              Offers ({{ adminOffers.length }})
-            </button>
+          <div class="ws-admin-appt-controls">
+            <div class="seg x-filter-seg x-filter-seg-2" role="group" aria-label="Record type">
+              <button type="button" :aria-pressed="apptsOffersMode === 'viewings'" @click="apptsOffersMode = 'viewings'">
+                Viewings ({{ adminAppts.length }})
+              </button>
+              <button type="button" :aria-pressed="apptsOffersMode === 'offers'" @click="apptsOffersMode = 'offers'">
+                Offers ({{ adminOffers.length }})
+              </button>
+            </div>
+            <div class="seg x-filter-seg x-filter-seg-2" role="group" aria-label="Display mode">
+              <button type="button" :aria-pressed="adminScheduleView === 'calendar'" @click="adminScheduleView = 'calendar'">
+                Calendar
+              </button>
+              <button type="button" :aria-pressed="adminScheduleView === 'list'" @click="adminScheduleView = 'list'">
+                List
+              </button>
+            </div>
           </div>
         </div>
 
-        <!-- Viewings Table -->
-        <div v-if="apptsOffersMode === 'viewings'" class="ws-card">
+        <p v-if="propertyStore.appointmentsError && apptsOffersMode === 'viewings'" class="err" role="alert">{{ propertyStore.appointmentsError }}</p>
+        <p v-if="offerStore.error && apptsOffersMode === 'offers'" class="err" role="alert">{{ offerStore.error }}</p>
+
+        <!-- Calendar View (Viewings & Offers) -->
+        <div v-if="adminScheduleView === 'calendar'" class="ws-calendar-layout">
+          <section class="ws-card ws-appointment-calendar" :aria-label="apptsOffersMode === 'viewings' ? 'Admin viewings calendar' : 'Admin offers calendar'">
+            <header class="ws-calendar-header">
+              <div>
+                <p class="ws-section-eyebrow">Monthly {{ apptsOffersMode === 'viewings' ? 'schedule' : 'submissions' }}</p>
+                <h3>{{ adminCalendarMonthLabel }}</h3>
+              </div>
+              <div class="ws-calendar-navigation">
+                <button type="button" class="btn btn-ghost btn-sm" aria-label="Previous month" @click="moveAdminCalendarMonth(-1)">‹</button>
+                <button type="button" class="btn btn-ghost btn-sm" @click="showCurrentAdminCalendarMonth">Today</button>
+                <button type="button" class="btn btn-ghost btn-sm" aria-label="Next month" @click="moveAdminCalendarMonth(1)">›</button>
+              </div>
+            </header>
+            <div class="ws-calendar-grid" role="group" :aria-label="adminCalendarMonthLabel">
+              <div v-for="weekday in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']" :key="weekday" class="ws-calendar-weekday">
+                {{ weekday }}
+              </div>
+              <button
+                v-for="day in adminCalendarDays"
+                :key="day.date"
+                type="button"
+                class="ws-calendar-day"
+                :class="{
+                  'is-outside-month': !day.inMonth,
+                  'is-today': day.date === todayAdminDate,
+                  'is-selected': day.date === selectedAdminDate,
+                  'has-appointments': adminDayCount(day.date) > 0
+                }"
+                :aria-label="`${adminAppointmentDateLabel(day.date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}${adminDayCount(day.date) ? `, ${adminDayCount(day.date)} ${apptsOffersMode === 'viewings' ? 'viewing' : 'offer'}(s)` : ''}`"
+                :aria-pressed="day.date === selectedAdminDate"
+                @click="selectedAdminDate = day.date"
+              >
+                <span class="ws-calendar-day-number">{{ day.day }}</span>
+                <span
+                  v-if="adminDayCount(day.date) > 0"
+                  class="ws-calendar-event-count"
+                  :class="{ 'is-offer': apptsOffersMode === 'offers' }"
+                >
+                  {{ adminDayCount(day.date) }}
+                  <span class="ws-calendar-event-word">
+                    {{ apptsOffersMode === 'viewings'
+                      ? (adminDayCount(day.date) === 1 ? 'viewing' : 'viewings')
+                      : (adminDayCount(day.date) === 1 ? 'offer' : 'offers') }}
+                  </span>
+                </span>
+                <span v-else class="ws-calendar-event-empty" aria-hidden="true">&nbsp;</span>
+              </button>
+            </div>
+          </section>
+
+          <section class="ws-calendar-agenda" aria-live="polite">
+            <div class="ws-calendar-agenda-heading">
+              <p class="ws-section-eyebrow">Selected day</p>
+              <h3>{{ adminAppointmentDateLabel(selectedAdminDate, { weekday: 'long', month: 'long', day: 'numeric' }) }}</h3>
+              <p v-if="apptsOffersMode === 'viewings'" class="ws-section-sub">
+                {{ selectedAdminAppts.length }} viewing{{ selectedAdminAppts.length === 1 ? '' : 's' }}
+              </p>
+              <p v-else class="ws-section-sub">
+                {{ selectedAdminOffers.length }} offer{{ selectedAdminOffers.length === 1 ? '' : 's' }}
+              </p>
+            </div>
+
+            <template v-if="apptsOffersMode === 'viewings'">
+              <div v-if="selectedAdminAppts.length" class="ws-calendar-appointments">
+                <article v-for="a in selectedAdminAppts" :key="a.id" class="ws-card ws-calendar-appointment">
+                  <div class="ws-calendar-appointment-time">{{ a.time }}</div>
+                  <div class="ws-calendar-appointment-details">
+                    <div class="ws-calendar-appointment-title">
+                      <h4>{{ a.client }}</h4>
+                      <span :class="['ws-badge', a.status === 'Confirmed' ? 'ws-badge-green' : a.status === 'Pending' ? 'ws-badge-orange' : 'ws-badge-outline']">{{ a.status }}</span>
+                    </div>
+                    <p class="ws-calendar-property">{{ a.property }}</p>
+                    <p>Agent: <b style="color:var(--navy)">{{ a.agent }}</b> · {{ a.location }}</p>
+                    <p v-if="a.phone"><Icon name="phone" /> {{ a.phone }}</p>
+                    <div class="ws-appt-card-right">
+                      <button v-if="a.status !== 'Completed' && a.status !== 'Cancelled'" class="btn btn-ghost btn-sm" @click="updateAdminAppointment(a)">Mark completed</button>
+                    </div>
+                  </div>
+                </article>
+              </div>
+              <p v-else-if="!adminAppts.length" class="x-empty">No viewings are scheduled on the platform yet.</p>
+              <p v-else class="ws-calendar-no-events">No viewings on this date. Select another calendar day or switch to List view.</p>
+            </template>
+
+            <template v-else>
+              <div v-if="selectedAdminOffers.length" class="ws-calendar-appointments">
+                <article v-for="o in selectedAdminOffers" :key="o.id" class="ws-card ws-calendar-appointment">
+                  <div class="ws-calendar-appointment-time">{{ o.time || 'Offer' }}</div>
+                  <div class="ws-calendar-appointment-details">
+                    <div class="ws-calendar-appointment-title">
+                      <h4>{{ o.buyer }}</h4>
+                      <span :class="['ws-badge', o.status === 'Accepted' ? 'ws-badge-green' : o.status === 'Countered' ? 'ws-badge-blue' : o.status === 'Withdrawn' ? 'ws-badge-outline' : 'ws-badge-orange']">{{ o.status }}</span>
+                    </div>
+                    <p class="ws-calendar-property">{{ o.property }}</p>
+                    <p>Agent: <b style="color:var(--navy)">{{ o.agent }}</b></p>
+                    <p>Offer: <b style="color:var(--navy)">{{ o.offeredAmount }}</b> · Asking: {{ o.askingPrice }}</p>
+                  </div>
+                </article>
+              </div>
+              <p v-else-if="!adminOffers.length" class="x-empty">No purchase or lease offers have been submitted yet.</p>
+              <p v-else class="ws-calendar-no-events">No offers submitted on this date. Select another calendar day or switch to List view.</p>
+            </template>
+          </section>
+        </div>
+
+        <!-- List View: Viewings -->
+        <div v-else-if="apptsOffersMode === 'viewings'" class="ws-card">
           <h3 class="ws-card-title" style="margin-bottom:14px">Active Platform Tour Schedules</h3>
-          <div class="ws-req-list">
+          <p v-if="!adminAppts.length" class="x-empty">No viewings are scheduled on the platform yet.</p>
+          <div v-else class="ws-req-list">
             <div v-for="a in adminAppts" :key="a.id" class="ws-req-row">
               <div class="ws-req-info">
                 <b>{{ a.property }}</b>
@@ -1077,15 +1280,16 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
           </div>
         </div>
 
-        <!-- Offers Table -->
+        <!-- List View: Offers -->
         <div v-else class="ws-card">
           <h3 class="ws-card-title" style="margin-bottom:14px">Platform Purchase &amp; Lease Offers</h3>
-          <div class="ws-req-list">
+          <p v-if="!adminOffers.length" class="x-empty">No purchase or lease offers have been submitted yet.</p>
+          <div v-else class="ws-req-list">
             <div v-for="o in adminOffers" :key="o.id" class="ws-req-row">
               <div class="ws-req-info">
                 <b>{{ o.property }}</b>
                 <p>Buyer: {{ o.buyer }} · Agent: <b style="color:var(--navy)">{{ o.agent }}</b></p>
-                <small style="color:var(--muted)">Asking: {{ o.askingPrice }}</small>
+                <small style="color:var(--muted)">Asking: {{ o.askingPrice }} · Submitted {{ adminAppointmentDateLabel(o.date) }}</small>
               </div>
               <div style="text-align:right">
                 <div style="font-size:16px;font-weight:800;color:var(--navy);font-family:var(--font-head)">{{ o.offeredAmount }}</div>

@@ -9,7 +9,7 @@
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
-    "test": "node --experimental-strip-types --test tests/appointmentCalendar.test.ts tests/financing.test.ts tests/notificationState.test.ts tests/unsplash.test.ts tests/groupedNumber.test.ts tests/registrationPayload.test.ts tests/profileName.test.ts tests/reservationState.test.ts tests/propertyImageValidation.test.ts"
+    "test": "node --experimental-strip-types --test tests/appointmentCalendar.test.ts tests/humanVerification.test.ts tests/financing.test.ts tests/notificationState.test.ts tests/unsplash.test.ts tests/groupedNumber.test.ts tests/registrationPayload.test.ts tests/profileName.test.ts tests/reservationState.test.ts tests/propertyImageValidation.test.ts"
   },
   "dependencies": {
     "@pinia/nuxt": "^0.11.2",
