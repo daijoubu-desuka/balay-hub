@@ -610,6 +610,37 @@ textarea.input { height: auto; padding: 12px 14px; resize: vertical; min-height:
 .ws-appt-calendar-badge .month { font-size: 10px; font-weight: 700; letter-spacing: .08em; opacity: .8; }
 .ws-appt-meta { display: grid; gap: 3px; }
 .ws-appt-card-right { display: flex; gap: 8px; align-items: center; }
+.ws-calendar-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr); gap: 20px; align-items: start; }
+.ws-appointment-calendar { min-width: 0; }
+.ws-calendar-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+.ws-calendar-header h3, .ws-calendar-agenda-heading h3 { margin: 3px 0 0; color: var(--ink); font-family: var(--font-head); font-size: 20px; }
+.ws-calendar-navigation { display: flex; gap: 6px; align-items: center; }
+.ws-calendar-navigation .btn { min-width: 38px; }
+.ws-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.ws-calendar-weekday { padding: 8px 2px; color: var(--muted); font-size: 11px; font-weight: 700; text-align: center; }
+.ws-calendar-day { display: flex; min-width: 0; min-height: 76px; flex-direction: column; align-items: flex-start; gap: 8px; padding: 9px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); text-align: left; transition: border-color .15s, background-color .15s, box-shadow .15s; }
+.ws-calendar-day:hover { border-color: var(--navy); background: #f7f9ff; }
+.ws-calendar-day:focus-visible { outline: 3px solid rgba(43, 74, 134, .35); outline-offset: 2px; }
+.ws-calendar-day.is-outside-month { background: #fafbfc; color: #9aa2b2; }
+.ws-calendar-day.is-today .ws-calendar-day-number { color: var(--navy); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+.ws-calendar-day.is-selected { border-color: var(--navy); background: #eef2fb; box-shadow: inset 0 0 0 1px var(--navy); }
+.ws-calendar-day-number { font-size: 13px; font-weight: 600; }
+.ws-calendar-event-count { display: inline-flex; align-items: center; max-width: 100%; gap: 4px; padding: 3px 6px; border-radius: 20px; background: #e8edf8; color: var(--navy); font-size: 10px; font-weight: 700; white-space: nowrap; }
+.ws-calendar-event-word { overflow: hidden; text-overflow: ellipsis; }
+.ws-calendar-event-empty { min-height: 18px; }
+.ws-calendar-agenda { display: grid; gap: 14px; min-width: 0; }
+.ws-calendar-agenda-heading { padding: 4px 2px; }
+.ws-calendar-agenda-heading .ws-section-sub { margin-top: 4px; }
+.ws-calendar-appointments { display: grid; gap: 12px; }
+.ws-calendar-appointment { display: flex; align-items: flex-start; gap: 14px; min-width: 0; }
+.ws-calendar-appointment-time { flex: none; min-width: 64px; padding: 7px 8px; border-radius: 9px; background: #eef2fb; color: var(--navy); font-size: 12px; font-weight: 700; text-align: center; }
+.ws-calendar-appointment-details { display: grid; min-width: 0; flex: 1; gap: 6px; }
+.ws-calendar-appointment-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ws-calendar-appointment-title h4 { min-width: 0; color: var(--ink); font-size: 15px; }
+.ws-calendar-appointment-details > p { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.ws-calendar-property { color: var(--navy) !important; font-size: 13px !important; font-weight: 700; }
+.ws-calendar-appointment .ws-appt-card-right { flex-wrap: wrap; margin-top: 5px; }
+.ws-calendar-no-events { padding: 16px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); font-size: 13px; }
 
 /* Forms */
 .ws-form-card { border: 1.5px solid var(--navy); }
@@ -800,6 +831,9 @@ textarea.input { height: auto; padding: 12px 14px; resize: vertical; min-height:
   .ws-listing-image-row > img { width: 100%; height: 180px; }
   .ws-listing-number-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ws-listing-status-actions { grid-template-columns: 1fr; min-width: 0; width: 100%; }
+  .ws-calendar-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .ws-calendar-day { min-height: 64px; padding: 7px; }
+  .ws-calendar-appointment { flex-direction: row; }
 
   /* === Layout === */
   .wrap { padding: 0 clamp(16px, 5vw, 22px); }
@@ -871,6 +905,23 @@ textarea.input { height: auto; padding: 12px 14px; resize: vertical; min-height:
   .ws-actions { grid-template-columns: 1fr; }
   .ws-body { padding-block: 16px 32px; }
   .ws-card { padding: 16px; border-radius: 14px; }
+}
+
+@media (max-width: 420px) {
+  .ws-calendar-grid { gap: 3px; }
+  .ws-calendar-weekday { font-size: 10px; }
+  .ws-calendar-day { min-height: 54px; gap: 5px; padding: 5px; border-radius: 8px; }
+  .ws-calendar-day-number { font-size: 12px; }
+  .ws-calendar-event-count { padding: 2px 5px; font-size: 9px; }
+  .ws-calendar-event-word { display: none; }
+  .ws-calendar-header { align-items: flex-start; }
+  .ws-calendar-header h3 { font-size: 18px; }
+  .ws-calendar-navigation { gap: 3px; }
+  .ws-calendar-navigation .btn { min-width: 34px; padding-inline: 8px; }
+}
+
+@media (min-width: 681px) and (max-width: 980px) {
+  .ws-calendar-layout { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Workspace (admin/agent) — mobile only: keep every button visible */
@@ -1467,7 +1518,7 @@ textarea.input { height: auto; padding: 12px 14px; resize: vertical; min-height:
 .x-ov > .ws-stats { margin-bottom: 0; }
 .x-ov-label { font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 8px 0 0; }
 .x-ov-2 { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; align-items: start; }
-.x-ov-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.x-ov-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
 a.ws-stat { color: inherit; text-decoration: none; display: block; }
 .x-attn { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px; box-shadow: var(--shadow); }
 .x-attn-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 10px; }

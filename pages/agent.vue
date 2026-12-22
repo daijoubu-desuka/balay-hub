@@ -5,6 +5,7 @@ import type { ClientOffer } from '~/stores/offers'
 import type { Property, PropertyImageRecord } from '~/stores/properties'
 import type { WorkspaceTab } from '~/utils/workspace-navigation'
 import { ApiError } from '~/utils/api'
+import { calendarDateKey, calendarDays } from '~/utils/appointmentCalendar'
 import { validatePropertyImageFile } from '~/utils/propertyImageValidation'
 
 definePageMeta({ middleware: 'auth', ssr: false })
@@ -134,6 +135,7 @@ interface AppointmentItem {
   id: string
   date: string
   time: string
+  scheduledAt: number
   client: string
   phone: string
   property: string
@@ -142,11 +144,15 @@ interface AppointmentItem {
   type: string
 }
 
-function dateInputValue(date: Date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+function manilaDateKey(date: Date) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(date)
+  const part = (type: 'year' | 'month' | 'day') => parts.find(value => value.type === type)?.value ?? ''
+  return `${part('year')}-${part('month')}-${part('day')}`
 }
 
 const appointmentMonths = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
@@ -155,9 +161,9 @@ const appointmentDateParts = (value: string) => {
   const date = new Date(year, month - 1, day)
   return { day: date.getDate(), month: appointmentMonths[date.getMonth()] ?? '' }
 }
-const appointmentDateLabel = (value: string) => {
+const appointmentDateLabel = (value: string, options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }) => {
   const [year, month, day] = value.split('-').map(Number)
-  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(new Date(year, month - 1, day))
+  return new Intl.DateTimeFormat('en-US', options).format(new Date(year, month - 1, day))
 }
 
 const propertyStore = usePropertyStore()
@@ -165,8 +171,9 @@ const appointments = computed<AppointmentItem[]>(() => propertyStore.appointment
   const scheduledAt = new Date(appointment.scheduledAt)
   return {
     id: String(appointment.id),
-    date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(scheduledAt),
+    date: manilaDateKey(scheduledAt),
     time: new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' }).format(scheduledAt),
+    scheduledAt: scheduledAt.getTime(),
     client: appointment.clientName,
     phone: appointment.clientPhone,
     property: appointment.title,
@@ -177,8 +184,43 @@ const appointments = computed<AppointmentItem[]>(() => propertyStore.appointment
 }))
 
 const upcomingAppointments = computed(() => appointments.value
-  .filter(a => a.date >= dateInputValue(new Date()) && a.status !== 'Completed' && a.status !== 'Cancelled')
+  .filter(a => a.date >= manilaDateKey(new Date()) && a.status !== 'Completed' && a.status !== 'Cancelled')
   .sort((a, b) => a.date.localeCompare(b.date)))
+
+const initialManilaDate = manilaDateKey(new Date()).split('-').map(Number)
+const calendarMonth = ref(new Date(initialManilaDate[0], initialManilaDate[1] - 1, 1))
+const selectedAppointmentDate = ref(manilaDateKey(new Date()))
+const calendarDaysInView = computed(() => calendarDays(calendarMonth.value.getFullYear(), calendarMonth.value.getMonth()))
+const calendarMonthLabel = computed(() => new Intl.DateTimeFormat('en-US', {
+  month: 'long',
+  year: 'numeric'
+}).format(calendarMonth.value))
+const appointmentsByDate = computed(() => {
+  const grouped = new Map<string, AppointmentItem[]>()
+  for (const appointment of appointments.value) {
+    const dayAppointments = grouped.get(appointment.date) || []
+    dayAppointments.push(appointment)
+    grouped.set(appointment.date, dayAppointments)
+  }
+  for (const dayAppointments of grouped.values()) {
+    dayAppointments.sort((a, b) => a.scheduledAt - b.scheduledAt)
+  }
+  return grouped
+})
+const selectedDateAppointments = computed(() => appointmentsByDate.value.get(selectedAppointmentDate.value) || [])
+const todayAppointmentDate = computed(() => manilaDateKey(new Date()))
+
+function moveCalendarMonth(amount: number) {
+  const nextMonth = new Date(calendarMonth.value.getFullYear(), calendarMonth.value.getMonth() + amount, 1)
+  calendarMonth.value = nextMonth
+  selectedAppointmentDate.value = calendarDateKey(nextMonth)
+}
+
+function showCurrentCalendarMonth() {
+  const today = manilaDateKey(new Date()).split('-').map(Number)
+  calendarMonth.value = new Date(today[0], today[1] - 1, 1)
+  selectedAppointmentDate.value = manilaDateKey(new Date())
+}
 
 async function updateApptStatus(item: AppointmentItem, newStatus: AppointmentItem['status']) {
   const status = newStatus.toLowerCase() as 'confirmed' | 'completed' | 'cancelled'
@@ -902,34 +944,79 @@ async function counterClientOffer(offer: ClientOffer) {
             <h2 class="ws-section-title">Property Viewings &amp; Meetings</h2>
             <p class="ws-section-sub">Confirmed and requested buyer walkthroughs across your active Butuan listings.</p>
           </div>
-          <p class="ws-section-sub">Clients can request a viewing from each property page.</p>
+          <p class="ws-section-sub">Calendar dates and times use Asia/Manila time.</p>
         </div>
 
         <p v-if="propertyStore.appointmentsError" class="err" role="alert">{{ propertyStore.appointmentsError }}</p>
-        <div class="ws-cards-stack">
-          <div v-for="a in appointments" :key="a.id" class="ws-card ws-appt-card">
-            <div class="ws-appt-card-left">
-              <div class="ws-appt-calendar-badge">
-                <span class="day">{{ appointmentDateParts(a.date).day }}</span>
-                <span class="month">{{ appointmentDateParts(a.date).month }}</span>
+        <div class="ws-calendar-layout">
+          <section class="ws-card ws-appointment-calendar" aria-label="Appointments calendar">
+            <header class="ws-calendar-header">
+              <div>
+                <p class="ws-section-eyebrow">Monthly schedule</p>
+                <h3>{{ calendarMonthLabel }}</h3>
               </div>
-              <div class="ws-appt-meta">
-                <div style="display:flex;align-items:center;gap:8px">
-                  <h3 style="font-size:16px;color:var(--ink);font-weight:700">{{ a.client }}</h3>
-                  <span :class="['ws-badge', a.status === 'Confirmed' ? 'ws-badge-green' : a.status === 'Pending' ? 'ws-badge-orange' : 'ws-badge-outline']">{{ a.status }}</span>
+              <div class="ws-calendar-navigation">
+                <button type="button" class="btn btn-ghost btn-sm" aria-label="Previous month" @click="moveCalendarMonth(-1)">‹</button>
+                <button type="button" class="btn btn-ghost btn-sm" @click="showCurrentCalendarMonth">Today</button>
+                <button type="button" class="btn btn-ghost btn-sm" aria-label="Next month" @click="moveCalendarMonth(1)">›</button>
+              </div>
+            </header>
+            <div class="ws-calendar-grid" role="group" :aria-label="calendarMonthLabel">
+              <div v-for="weekday in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']" :key="weekday" class="ws-calendar-weekday">
+                {{ weekday }}
+              </div>
+              <button
+                v-for="day in calendarDaysInView"
+                :key="day.date"
+                type="button"
+                class="ws-calendar-day"
+                :class="{
+                  'is-outside-month': !day.inMonth,
+                  'is-today': day.date === todayAppointmentDate,
+                  'is-selected': day.date === selectedAppointmentDate,
+                  'has-appointments': appointmentsByDate.has(day.date)
+                }"
+                :aria-label="`${appointmentDateLabel(day.date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}${appointmentsByDate.has(day.date) ? `, ${appointmentsByDate.get(day.date)?.length} appointment(s)` : ''}`"
+                :aria-pressed="day.date === selectedAppointmentDate"
+                @click="selectedAppointmentDate = day.date"
+              >
+                <span class="ws-calendar-day-number">{{ day.day }}</span>
+                <span v-if="appointmentsByDate.has(day.date)" class="ws-calendar-event-count">
+                  {{ appointmentsByDate.get(day.date)?.length }} <span class="ws-calendar-event-word">appointment{{ appointmentsByDate.get(day.date)?.length === 1 ? '' : 's' }}</span>
+                </span>
+                <span v-else class="ws-calendar-event-empty" aria-hidden="true">&nbsp;</span>
+              </button>
+            </div>
+          </section>
+
+          <section class="ws-calendar-agenda" aria-live="polite">
+            <div class="ws-calendar-agenda-heading">
+              <p class="ws-section-eyebrow">Selected day</p>
+              <h3>{{ appointmentDateLabel(selectedAppointmentDate, { weekday: 'long', month: 'long', day: 'numeric' }) }}</h3>
+              <p class="ws-section-sub">{{ selectedDateAppointments.length }} appointment{{ selectedDateAppointments.length === 1 ? '' : 's' }}</p>
+            </div>
+            <div v-if="selectedDateAppointments.length" class="ws-calendar-appointments">
+              <article v-for="a in selectedDateAppointments" :key="a.id" class="ws-card ws-calendar-appointment">
+                <div class="ws-calendar-appointment-time">{{ a.time }}</div>
+                <div class="ws-calendar-appointment-details">
+                  <div class="ws-calendar-appointment-title">
+                    <h4>{{ a.client }}</h4>
+                    <span :class="['ws-badge', a.status === 'Confirmed' ? 'ws-badge-green' : a.status === 'Pending' ? 'ws-badge-orange' : 'ws-badge-outline']">{{ a.status }}</span>
+                  </div>
+                  <p class="ws-calendar-property">{{ a.property }}</p>
+                  <p>{{ a.location }} · {{ a.type }}</p>
+                  <p v-if="a.phone"><Icon name="phone" /> {{ a.phone }}</p>
+                  <div class="ws-appt-card-right">
+                    <button v-if="a.status === 'Pending'" class="btn btn-navy btn-sm" @click="updateApptStatus(a, 'Confirmed')">Confirm</button>
+                    <button v-if="a.status !== 'Completed' && a.status !== 'Cancelled'" class="btn btn-ghost btn-sm" @click="updateApptStatus(a, 'Completed')">Mark Done</button>
+                    <button v-if="a.status === 'Pending' || a.status === 'Confirmed'" class="btn btn-soft btn-sm" @click="updateApptStatus(a, 'Cancelled')">Cancel</button>
+                  </div>
                 </div>
-                <p style="font-size:14px;color:var(--navy);font-weight:600;margin-top:2px">{{ a.property }}</p>
-                <p style="font-size:12.5px;color:var(--muted)">{{ a.location }} · {{ a.time }} · {{ a.type }}</p>
-                <p style="font-size:12.5px;color:var(--muted)"><Icon name="phone" /> {{ a.phone }}</p>
-              </div>
-              <p v-if="!propertyStore.appointmentsError && !appointments.length" class="x-empty">No appointments are scheduled for your listings.</p>
+              </article>
             </div>
-            <div class="ws-appt-card-right">
-              <button v-if="a.status !== 'Confirmed'" class="btn btn-navy btn-sm" @click="updateApptStatus(a, 'Confirmed')">Confirm</button>
-              <button v-if="a.status !== 'Completed'" class="btn btn-ghost btn-sm" @click="updateApptStatus(a, 'Completed')">Mark Done</button>
-              <button v-if="a.status !== 'Cancelled'" class="btn btn-soft btn-sm" @click="updateApptStatus(a, 'Cancelled')">Cancel</button>
-            </div>
-          </div>
+            <p v-else-if="!propertyStore.appointmentsError && !appointments.length" class="x-empty">No appointments are scheduled for your listings yet.</p>
+            <p v-else class="ws-calendar-no-events">No appointments on this date. Select another calendar day to view its schedule.</p>
+          </section>
         </div>
       </section>
 
