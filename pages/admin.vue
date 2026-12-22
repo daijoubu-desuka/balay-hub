@@ -51,10 +51,38 @@ watch(() => route.query.tab, t => {
   activeTab.value = String(t)
   if (!route.query.focus) window.scrollTo({ top: 0, behavior: 'smooth' }) // a focused row scrolls itself into view
 })
+const refreshingAdmin = ref(false)
+async function refreshAdminTab(tab = activeTab.value) {
+  if (!auth.accessToken || refreshingAdmin.value) return
+  refreshingAdmin.value = true
+  try {
+    if (tab === 'client-reqs') await requestStore.load(auth.accessToken, true)
+    else if (tab === 'appts-offers') {
+      await Promise.all([
+        propertyStore.loadAppointments(auth.accessToken),
+        offerStore.load(auth.accessToken, true)
+      ])
+    } else if (tab === 'verification') {
+      await Promise.all([
+        creds.loadQueue(auth.accessToken),
+        idChecks.loadQueue(auth.accessToken)
+      ])
+    } else if (tab === 'listing-review') {
+      await propertyStore.loadReviewQueue(auth.accessToken)
+    }
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'Could not refresh records.', 'error')
+  } finally {
+    refreshingAdmin.value = false
+  }
+}
 // clicking a tab writes it to the URL, so a notification that links to any tab is always a real navigation
 watch(activeTab, t => {
   ui.workspaceActiveTab = t
   if (route.query.tab !== t) router.replace({ query: { tab: t } })
+  if (import.meta.client && ['client-reqs', 'appts-offers', 'verification', 'listing-review'].includes(t)) {
+    void refreshAdminTab(t)
+  }
 }, { immediate: true })
 
 const HERO: Record<string, [string, string]> = {
@@ -99,7 +127,12 @@ const queue = computed(() => [
   ...idChecks.items.filter(c => c.status === 'Pending review').map(c => ({ id: c.userId, name: nameOf(c.userId, c.fullName), kind: 'Buyer ID' }))
 ])
 
+const pendingApptsOffers = computed(() =>
+  propertyStore.appointments.filter(a => a.status.toLowerCase() === 'pending').length
+  + offerStore.items.filter(o => o.status === 'Pending').length
+)
 const badgeOf = (id: string) => id === 'client-reqs' ? openReqCount.value : id === 'listing-review' ? reviewCount.value
+  : id === 'appts-offers' ? pendingApptsOffers.value
   : id === 'payments' ? pendingPay.value : id === 'verification' ? creds.pendingCredentialsCount + idChecks.pendingIdChecksCount : id === 'messages' ? msgStore.unread(auth.user) : 0
 // --- Admin Reactive State ---
 
@@ -397,13 +430,14 @@ const adminOffers = computed<AdminOffer[]>(() => offerStore.items.map(offer => {
   }
 }))
 
-async function updateAdminAppointment(appointment: AdminAppointment) {
+async function updateAdminAppointment(appointment: AdminAppointment, nextStatus: 'confirmed' | 'completed' | 'cancelled' = 'completed') {
   const current = propertyStore.appointments.find(item => String(item.id) === appointment.id)
   if (!current) return
   if (current.status.toLowerCase() === 'completed' || current.status.toLowerCase() === 'cancelled') return
   try {
-    await propertyStore.updateAppointment(current.id, 'completed', auth.accessToken)
-    ui.toast('Appointment marked completed.', 'success')
+    await propertyStore.updateAppointment(current.id, nextStatus, auth.accessToken)
+    const label = nextStatus === 'confirmed' ? 'confirmed' : nextStatus === 'cancelled' ? 'cancelled' : 'marked completed'
+    ui.toast(`Appointment ${label}.`, nextStatus === 'cancelled' ? 'info' : 'success')
   } catch (error) {
     ui.toast(error instanceof Error ? error.message : 'The appointment could not be updated.', 'error')
   }
@@ -781,10 +815,12 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
                 {{ s }}
               </button>
             </div>
+            <button type="button" class="btn btn-ghost btn-sm" :disabled="refreshingAdmin" @click="refreshAdminTab('client-reqs')">{{ refreshingAdmin ? 'Refreshing…' : 'Refresh' }}</button>
           </div>
         </div>
 
-        <div class="ws-cards-stack">
+        <p v-if="!filteredRequests.length" class="x-empty">No client requests match your current filter.</p>
+        <div v-else class="ws-cards-stack">
           <div v-for="r in filteredRequests" :key="r.id" class="ws-card ws-req-detail-card">
             <div class="ws-req-top">
               <div>
@@ -804,6 +840,10 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
                 <span><Icon name="mail" /> {{ r.email }}</span>
                 <small style="color:var(--muted)">Received: {{ r.date }}</small>
               </div>
+            </div>
+
+            <div v-if="r.notes" class="ws-req-notes">
+              <b>Message:</b> {{ r.notes }}
             </div>
 
             <div class="ws-req-actions-bar" style="background:var(--bg);border-radius:12px;padding:12px;margin-top:12px">
@@ -1149,6 +1189,7 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
                 List
               </button>
             </div>
+            <button type="button" class="btn btn-ghost btn-sm" :disabled="refreshingAdmin" @click="refreshAdminTab('appts-offers')">{{ refreshingAdmin ? 'Refreshing…' : 'Refresh' }}</button>
           </div>
         </div>
 
@@ -1231,7 +1272,9 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
                     <p>Agent: <b style="color:var(--navy)">{{ a.agent }}</b> · {{ a.location }}</p>
                     <p v-if="a.phone"><Icon name="phone" /> {{ a.phone }}</p>
                     <div class="ws-appt-card-right">
-                      <button v-if="a.status !== 'Completed' && a.status !== 'Cancelled'" class="btn btn-ghost btn-sm" @click="updateAdminAppointment(a)">Mark completed</button>
+                      <button v-if="a.status === 'Pending'" class="btn btn-navy btn-sm" @click="updateAdminAppointment(a, 'confirmed')">Confirm</button>
+                      <button v-if="a.status !== 'Completed' && a.status !== 'Cancelled'" class="btn btn-ghost btn-sm" @click="updateAdminAppointment(a, 'completed')">Mark completed</button>
+                      <button v-if="a.status === 'Pending' || a.status === 'Confirmed'" class="btn btn-soft btn-sm" @click="updateAdminAppointment(a, 'cancelled')">Cancel</button>
                     </div>
                   </div>
                 </article>
@@ -1272,9 +1315,11 @@ watch(tabsWithBadges, value => { ui.workspaceTabs = value }, { immediate: true }
                 <p>Client: {{ a.client }} · Assigned Agent: <b style="color:var(--navy)">{{ a.agent }}</b></p>
                 <small style="color:var(--muted)"><Icon name="calendar" /> {{ adminAppointmentDateLabel(a.date) }} at {{ a.time }}</small>
               </div>
-              <div style="display:flex;align-items:center;gap:10px">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end">
                 <span :class="['ws-badge', a.status === 'Confirmed' ? 'ws-badge-green' : a.status === 'Completed' ? 'ws-badge-outline' : 'ws-badge-orange']">{{ a.status }}</span>
-                <button v-if="a.status !== 'Completed' && a.status !== 'Cancelled'" class="btn btn-ghost btn-sm" @click="updateAdminAppointment(a)">Mark completed</button>
+                <button v-if="a.status === 'Pending'" class="btn btn-navy btn-sm" @click="updateAdminAppointment(a, 'confirmed')">Confirm</button>
+                <button v-if="a.status !== 'Completed' && a.status !== 'Cancelled'" class="btn btn-ghost btn-sm" @click="updateAdminAppointment(a, 'completed')">Mark completed</button>
+                <button v-if="a.status === 'Pending' || a.status === 'Confirmed'" class="btn btn-soft btn-sm" @click="updateAdminAppointment(a, 'cancelled')">Cancel</button>
               </div>
             </div>
           </div>

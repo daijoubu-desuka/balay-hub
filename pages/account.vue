@@ -84,7 +84,8 @@ async function respondToCounter(id: string, status: 'Accepted' | 'Declined') {
   } catch (error) {
     ui.toast(error instanceof Error ? error.message : 'The offer could not be updated.', 'error')
   }
-  async function cancelReservation(id: string) {
+}
+async function cancelReservation(id: string) {
     if (!auth.accessToken || cancellingReservation.value) return
     cancellingReservation.value = id
     try {
@@ -94,9 +95,8 @@ async function respondToCounter(id: string, status: 'Accepted' | 'Declined') {
     } catch (error) {
       ui.toast(error instanceof Error ? error.message : 'The reservation request could not be cancelled.', 'error')
       await reservationStore.load(auth.accessToken, true)
-    } finally {
-      cancellingReservation.value = ''
-    }
+  } finally {
+    cancellingReservation.value = ''
   }
 }
 function contactInquiryAgent(inquiry: typeof requestStore.items[number]) {

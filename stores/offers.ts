@@ -69,8 +69,8 @@ export const useOfferStore = defineStore('offers', {
     forClient: state => (id: string) => state.items.filter(offer => offer.clientId === id)
   },
   actions: {
-    async load(token: string) {
-      if (!token || this.loaded || import.meta.server) return
+    async load(token: string, force = false) {
+      if (!token || (!force && this.loaded) || import.meta.server) return
       this.error = ''
       try {
         const offers = await apiRequestAllPages<ApiOffer>(page => `/offers?limit=50&page=${page}`, { token }, 50)

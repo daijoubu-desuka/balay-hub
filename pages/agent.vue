@@ -62,10 +62,28 @@ watch(() => route.query.tab, t => {
   activeTab.value = String(t)
   if (!route.query.focus) window.scrollTo({ top: 0, behavior: 'smooth' }) // a focused row scrolls itself into view
 })
+const refreshing = ref(false)
+async function refreshTabData(tab = activeTab.value) {
+  if (!auth.accessToken || refreshing.value) return
+  refreshing.value = true
+  try {
+    if (tab === 'requests') await requestStore.load(auth.accessToken, true)
+    else if (tab === 'appointments') await propertyStore.loadAppointments(auth.accessToken)
+    else if (tab === 'offers') await offerStore.load(auth.accessToken, true)
+    else if (tab === 'verification') await creds.loadMine(auth.accessToken)
+  } catch (error) {
+    ui.toast(error instanceof Error ? error.message : 'Could not refresh data.', 'error')
+  } finally {
+    refreshing.value = false
+  }
+}
 // clicking a tab writes it to the URL, so a notification that links to any tab is always a real navigation
 watch(activeTab, t => {
   ui.workspaceActiveTab = t
   if (route.query.tab !== t) router.replace({ query: { tab: t } })
+  if (import.meta.client && ['requests', 'appointments', 'offers', 'verification'].includes(t)) {
+    void refreshTabData(t)
+  }
 }, { immediate: true })
 watch(tabs, value => { ui.workspaceTabs = value }, { immediate: true })
 
@@ -884,20 +902,24 @@ async function counterClientOffer(offer: ClientOffer) {
             <h2 class="ws-section-title">Assigned Client Requests ({{ filteredRequests.length }})</h2>
             <p class="ws-section-sub">Direct client inquiries for your listings forwarded by the BahayHub admin authority.</p>
           </div>
-          <div class="ws-filter-pills ws-agent-request-filters">
-            <button
-              v-for="f in ['All', 'New', 'Contacted', 'Tour Scheduled', 'Resolved']" :key="f"
-              :class="['pill', { 'active-pill': reqFilter === f }]"
-              :aria-pressed="reqFilter === f"
-              @click="reqFilter = f as any"
-            >
-              {{ f }}
-            </button>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <div class="ws-filter-pills ws-agent-request-filters">
+              <button
+                v-for="f in ['All', 'New', 'Contacted', 'Tour Scheduled', 'Resolved']" :key="f"
+                :class="['pill', { 'active-pill': reqFilter === f }]"
+                :aria-pressed="reqFilter === f"
+                @click="reqFilter = f as any"
+              >
+                {{ f }}
+              </button>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" :disabled="refreshing" @click="refreshTabData('requests')">{{ refreshing ? 'Refreshing…' : 'Refresh' }}</button>
           </div>
         </div>
 
         <p v-if="requestStore.error" class="err" role="alert">{{ requestStore.error }}</p>
-        <div class="ws-cards-stack">
+        <p v-if="!requestStore.error && !filteredRequests.length" class="x-empty">No client requests are currently assigned to you.</p>
+        <div v-else class="ws-cards-stack">
           <div v-for="r in filteredRequests" :key="r.id" class="ws-card ws-req-detail-card">
             <div class="ws-req-top">
               <div>
@@ -913,7 +935,6 @@ async function counterClientOffer(offer: ClientOffer) {
                 <span><Icon name="mail" /> {{ r.email }}</span>
                 <small style="color:var(--muted)">Received: {{ r.date }}</small>
               </div>
-              <p v-if="!requestStore.error && !filteredRequests.length" class="x-empty">No client requests are currently assigned to you.</p>
             </div>
 
             <div class="ws-req-notes">
@@ -1290,10 +1311,12 @@ async function counterClientOffer(offer: ClientOffer) {
             <h2 class="ws-section-title">Purchase &amp; Lease Offers ({{ offers.length }})</h2>
             <p class="ws-section-sub">Formal buyer submissions and contracts under negotiation for your Butuan properties.</p>
           </div>
+          <button type="button" class="btn btn-ghost btn-sm" :disabled="refreshing" @click="refreshTabData('offers')">{{ refreshing ? 'Refreshing…' : 'Refresh' }}</button>
         </div>
 
         <p v-if="offerStore.error" class="err" role="alert">{{ offerStore.error }}</p>
-        <div class="ws-cards-stack">
+        <p v-if="!offerStore.error && !clientOffers.length" class="x-empty">There are no offers on your listings yet.</p>
+        <div v-else class="ws-cards-stack">
           <div v-for="o in clientOffers" :key="o.id" class="ws-card ws-offer-card">
             <div class="ws-offer-top">
               <div>
@@ -1310,7 +1333,6 @@ async function counterClientOffer(offer: ClientOffer) {
                 <div class="ws-offer-amt">{{ peso(o.offeredAmount) }}{{ o.listing === 'rent' ? '/ mo' : '' }}</div>
                 <span style="font-size:11.5px;color:var(--muted)">Asking: {{ peso(o.askingPrice) }}{{ o.listing === 'rent' ? '/ mo' : '' }}</span>
               </div>
-              <p v-if="!offerStore.error && !clientOffers.length" class="x-empty">There are no offers on your listings yet.</p>
             </div>
             <div class="ws-offer-details-box">
               <div v-if="o.message" class="ws-offer-term"><span>Client note:</span><b>{{ o.message }}</b></div>

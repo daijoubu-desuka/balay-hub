@@ -144,7 +144,7 @@ async function share() {
               <div class="fact"><small>Bathrooms</small><b>{{ p.baths }}</b></div>
               <div class="fact"><small>Floor area</small><b>{{ formatNumber(p.sqm) }} sqm</b></div>
               <div v-if="p.lot" class="fact"><small>Lot area</small><b>{{ formatNumber(p.lot) }} sqm</b></div>
-              <div class="fact"><small>Stage</small><b style="font-size:14px">{{ stageLabel[p.stage].replace(/ \(.*\)/, '') }}</b></div>
+              <div class="fact"><small>Stage</small><b style="font-size:14px">{{ (stageLabel[p.stage] || p.stage || '—').replace(/ \(.*\)/, '') }}</b></div>
               <div v-if="p.hoa" class="fact"><small>HOA dues</small><b>₱{{ p.hoa }} / sqm</b></div>
             </div>
             <h3 style="font-size:17px;margin-bottom:8px">About this property</h3>
